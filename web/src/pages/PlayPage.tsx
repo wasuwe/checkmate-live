@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { GameCard } from '../components/FableCard'
+import { GameArt } from '../components/GameArt'
 import { createRoom, CreateRoomError } from '../lib/api'
 import { DEFAULT_TIME_CONTROL, TIME_CONTROLS } from '../lib/clock'
 import { GAMES, isGameId, type GameType } from '../lib/games'
@@ -44,8 +44,9 @@ export function PlayPage({ navigate }: Props) {
             disabled={g.soon}
             onClick={() => setPicked(g)}
           >
-            <GameCard game={g.id} name={g.name} />
-            <div className="game-desc pretty">{g.desc}</div>
+            <GameArt game={g.id} />
+            <b className="game-name">{g.name}</b>
+            <span className="game-desc pretty">{g.desc}</span>
             {g.soon && <div className="pill">เร็ว ๆ นี้</div>}
           </button>
         ))}

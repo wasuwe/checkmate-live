@@ -1585,59 +1585,117 @@ body:has(.home)::before {
 }
 
 /* ---------- เลือกเกม ---------- */
-/* แต่ละเกมเป็นการ์ดสะสม (GameCard) มีคำอธิบายสั้นใต้การ์ด ขนาดการ์ดคิดจาก --game-w ซึ่งหน้าเลือกเกมกำหนดตามจอ */
+/* แต่ละเกมเป็นช่องเรียบ ๆ (เจ้าของโปรเจกต์สั่ง 2026-11-29: ลดความเป็นการ์ด พื้นหลังน้อยลง เน้นตัวหมากกับตัวหนังสือ):
+   กลุ่มตัวหมากภาพวาดบนวงสีอ่อนของเกม ชื่อเกมตัวใหญ่ และคำอธิบายสั้น ความกว้างช่องคิดจาก --game-w ซึ่งหน้าเลือกเกมกำหนดตามจอ */
 
 .game-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(10px, 3vw, 18px);
   justify-items: center;
+  align-items: stretch;
 }
 
 .game-card {
   position: relative;
   width: min(100%, var(--game-w, 240px));
   min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
+  padding: clamp(10px, 3vw, 16px) clamp(8px, 2.6vw, 14px) clamp(12px, 3.4vw, 18px);
+  border: 1px solid var(--frame);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+  color: var(--ink);
   text-align: center;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
   font-family: var(--font-body);
+  transition:
+    translate 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.game-card:hover:not(:disabled) .fable-card,
-.game-card:focus-visible .fable-card {
-  translate: 0 -2%;
-  rotate: -1.4deg;
-  box-shadow: 0 16px 28px rgba(20, 25, 70, 0.36);
+.game-card:hover:not(:disabled),
+.game-card:focus-visible {
+  translate: 0 -4px;
+  border-color: var(--gold);
+  box-shadow: 0 16px 30px rgba(30, 42, 107, 0.2);
 }
 
-.game-card:hover:not(:disabled) .fc-hero {
-  translate: 0 -6%;
-}
-
-.game-card:hover:not(:disabled) .fc-hero.small {
-  transition-delay: 0.08s;
-}
-
-.game-card.picked .fable-card {
+.game-card.picked {
+  border-color: var(--gold);
   box-shadow:
-    0 0 0 3px var(--paper),
-    0 0 0 5px var(--gold),
-    0 10px 20px rgba(20, 25, 70, 0.3);
+    0 0 0 2px var(--gold),
+    0 10px 20px rgba(30, 42, 107, 0.18);
 }
 
-.game-card:disabled .fable-card {
-  filter: saturate(0.4) brightness(0.9);
+.game-card:disabled {
+  filter: saturate(0.4);
+  opacity: 0.75;
+}
+
+/* ภาพตัวหมากของเกม: กลุ่มตัวหมากวางกลางวงสีอ่อนของเกมนั้น ตัวหมากใหญ่กว่าวงและล้นออกมาได้ */
+.game-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 6 / 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.game-art::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 74%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tint) 15%, var(--paper));
+}
+
+.game-art img {
+  position: absolute;
+  inset: -4% 2% 2%;
+  width: 96%;
+  height: 102%;
+  object-fit: contain;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 5px 4px rgba(30, 42, 107, 0.2));
+  transition: scale 0.3s var(--bounce);
+}
+
+.game-card:hover:not(:disabled) .game-art img,
+.game-card:focus-visible .game-art img {
+  scale: 1.06;
+}
+
+/* เกมที่ยังไม่มีไฟล์ภาพ: ตัวหมากสองสีที่วาดในโค้ด ยืนเคียงกัน */
+.game-art.drawn .piece-icon {
+  position: relative;
+  width: 46%;
+  height: auto;
+  margin-inline: -3%;
+  filter: drop-shadow(0 5px 4px rgba(30, 42, 107, 0.2));
+}
+
+.game-name {
+  font-family: var(--font-head);
+  font-size: clamp(17px, 4.8vw, 23px);
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .game-desc {
   font-size: clamp(12px, 3.3vw, 14px);
   line-height: 1.4;
+  color: var(--muted);
 }
 
 .game-card .pill {
@@ -5178,17 +5236,17 @@ a.cb-card:focus-visible {
   }
 }
 
-/* ---- เลือกเกม: การ์ดกว้างเท่าที่ความสูงจอเหลือให้ (การ์ดสูง 1.5 เท่าของความกว้าง) สี่ใบจึงอยู่ในจอเดียว ---- */
-/* จอแคบ: สองแถว แถวละสองใบ เผื่อที่ให้แถบบน หัวเรื่อง และคำอธิบายสองบรรทัดใต้การ์ดแต่ละแถว */
+/* ---- เลือกเกม: ช่องกว้างเท่าที่ความสูงจอเหลือให้ (ภาพสูงราว 0.83 เท่าของความกว้าง บวกชื่อกับคำอธิบาย) สี่ช่องจึงอยู่ในจอเดียว ---- */
+/* จอแคบ: สองแถว แถวละสองช่อง เผื่อที่ให้แถบบน หัวเรื่อง ชื่อเกม และคำอธิบายสองบรรทัดของแต่ละแถว */
 .screen.play {
-  --game-w: clamp(96px, (100dvh - 300px) / 3, 240px);
+  --game-w: clamp(120px, (100dvh - 380px) / 1.7, 250px);
 }
 
-/* จอกว้าง: สี่ใบในแถวเดียว เหมือนไพ่ที่ถืออยู่ในมือ */
+/* จอกว้าง: สี่ช่องในแถวเดียว */
 @media (min-width: 900px) {
   .screen.medium.play {
     max-width: 1080px;
-    --game-w: clamp(120px, (100dvh - 260px) / 1.5, 250px);
+    --game-w: clamp(150px, (100dvh - 330px) / 0.9, 250px);
   }
 
   .screen.play .game-grid {
@@ -5196,12 +5254,12 @@ a.cb-card:focus-visible {
   }
 }
 
-/* มือถือแนวนอน: สี่ใบในแถวเดียว เหลือแค่การ์ด */
+/* มือถือแนวนอน: สี่ช่องในแถวเดียว เหลือแค่ภาพกับชื่อเกม */
 @media (min-width: 600px) and (max-height: 520px) {
   .screen.medium.play {
     max-width: 900px;
     gap: 8px;
-    --game-w: clamp(90px, (100dvh - 150px) / 1.5, 240px);
+    --game-w: clamp(110px, (100dvh - 190px) / 0.9, 220px);
   }
 
   .screen.play .title {
@@ -6410,8 +6468,9 @@ a.cb-card:focus-visible {
 }
 
 .story-hero-piece {
-  width: 100%;
-  height: 100%;
+  width: 112%;
+  height: 112%;
+  margin: -7% -6% 0;
   overflow: visible;
   filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
 }
@@ -6616,25 +6675,22 @@ a.cb-card:focus-visible {
   transition: translate 0.4s var(--bounce);
 }
 
-/* ตัวใหญ่กลางการ์ด */
-.fc-hero.big {
-  left: 4%;
-  bottom: 0;
-  width: 92%;
+/* ตัวคิงภาพวาดของสองฝั่งบนการ์ดชุด: ภาพมีขอบสติกเกอร์สีครีมในตัวอยู่แล้ว จึงไม่ต้องมีขอบทองซ้ำ เหลือแต่เงา
+   ฐานของตัวหมากจมลงหลังริบบิ้นเล็กน้อย ฝ่ายดำตัวใหญ่อยู่หลังทางขวา ฝ่ายขาวอยู่หน้าทางซ้าย */
+.fc-hero.duo {
+  filter: drop-shadow(0 1.4cqw 1.2cqw rgba(0, 0, 0, 0.35));
 }
 
-/* ตัวเล็กยืนบนหัวตัวใหญ่ เยื้องไปทางซ้าย */
-.fc-hero.small {
-  left: 4%;
-  top: 0;
-  width: 42%;
+.fc-hero.duo.back {
+  right: -13%;
+  bottom: -1%;
+  width: 94%;
 }
 
-/* ตัวหมากที่ตัวใหญ่กอดไว้ (การ์ดเกม) */
-.fc-hero.held {
-  right: 0;
+.fc-hero.duo.front {
+  left: -9%;
   bottom: -3%;
-  width: 50%;
+  width: 78%;
 }
 
 .fc-frame {
@@ -6694,8 +6750,8 @@ a.cb-card:focus-visible {
   translate: 0 -6%;
 }
 
-.catalog-item:hover .fc-hero.small,
-.slot-pick:hover .fc-hero.small {
+.catalog-item:hover .fc-hero.back,
+.slot-pick:hover .fc-hero.back {
   transition-delay: 0.08s;
 }
 
@@ -6709,7 +6765,10 @@ a.cb-card:focus-visible {
 
 /* ---------- ตัวละครนิทานแทนรูปโปรไฟล์ และในจุดต่าง ๆ ของระบบ ---------- */
 
-/* ผู้เล่นที่ไม่มีรูปโปรไฟล์: ตัวละครของฝั่งนั้นในวงกลม */
+/* ตัวละครในส่วนนี้คือภาพวาดตัวคิงของชุด (characterSvg): ตัวหมากยืนเต็มตัวชิดล่างของภาพ หัวกับมงกุฎอยู่ราวหนึ่งในสามจากบน
+   ในวงกลมเล็กจึงขยายภาพแล้วเลื่อนลงให้เห็นแค่หัวกับมงกุฎ */
+
+/* ผู้เล่นที่ไม่มีรูปโปรไฟล์: หน้าตัวคิงของฝั่งนั้นในวงกลม */
 .avatar-hero {
   display: inline-flex;
   align-items: center;
@@ -6719,13 +6778,13 @@ a.cb-card:focus-visible {
 }
 
 .avatar-hero-art {
-  width: 118%;
-  height: 118%;
+  width: 172%;
+  height: 172%;
   flex: none;
-  translate: 0 6%;
+  translate: 0 16%;
 }
 
-/* ห้องรอ: ตัวละครสองตัวของชุดที่เลือก ยืนซ้อนกันในวงกลม */
+/* ห้องรอ: หน้าตัวคิงสองฝั่งของชุดที่เลือก ฝ่ายดำอยู่หลังเยื้องขวาบน ฝ่ายขาวอยู่หน้าเยื้องซ้ายล่าง */
 .hero-duo {
   position: relative;
   display: block;
@@ -6739,20 +6798,20 @@ a.cb-card:focus-visible {
 }
 
 .hero-duo-back {
-  right: -10%;
-  top: -2%;
-  width: 72%;
-  height: 72%;
+  right: -27%;
+  top: -3%;
+  width: 100%;
+  height: 100%;
 }
 
 .hero-duo-front {
-  left: -8%;
-  bottom: -10%;
-  width: 88%;
-  height: 88%;
+  left: -27%;
+  top: 24%;
+  width: 112%;
+  height: 112%;
 }
 
-/* ปุ่มเลือกชุด: หน้าตัวละครฝ่ายขาวบนสีเข้มของชุด */
+/* ปุ่มเลือกชุด: หน้าตัวคิงฝ่ายขาวบนสีเข้มของชุด */
 .hero-swatch {
   display: inline-flex;
   align-items: center;
@@ -6761,17 +6820,18 @@ a.cb-card:focus-visible {
 }
 
 .hero-swatch-art {
-  width: 150%;
-  height: 150%;
+  width: 190%;
+  height: 190%;
   flex: none;
-  translate: 0 12%;
+  translate: 0 16%;
 }
 
 /* ป็อปอัปจบเกม: ตัวละครในซุ้มเหรียญ ชนะแล้วเด้ง แพ้แล้วก้มหน้าเล็กน้อย */
 .result-hero {
-  width: 92%;
+  width: 118%;
   height: auto;
-  margin-top: 14%;
+  flex: none;
+  margin-top: 4%;
   filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
 }
 
@@ -6794,25 +6854,6 @@ a.cb-card:focus-visible {
     translate: 0 -10%;
     scale: 1.06;
   }
-}
-
-/* การ์ดจากไฟล์ภาพ: ภาพเต็มใบ ชื่อวางทับริบบิ้นในภาพ */
-.fable-card.art {
-  background: var(--night-1);
-}
-
-.fc-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.fable-card.art .fc-name {
-  left: 21%;
-  right: 21%;
-  font-size: 7.6cqw;
 }
 
 /* ---------- ฉากตัวละครโผล่ (CutIn): ตอนกินหมาก และตอน Checkmate ---------- */
