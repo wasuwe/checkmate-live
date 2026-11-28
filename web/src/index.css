@@ -1585,78 +1585,65 @@ body:has(.home)::before {
 }
 
 /* ---------- เลือกเกม ---------- */
+/* แต่ละเกมเป็นการ์ดสะสม (GameCard) มีคำอธิบายสั้นใต้การ์ด ขนาดการ์ดคิดจาก --game-w ซึ่งหน้าเลือกเกมกำหนดตามจอ */
 
 .game-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(10px, 3vw, 16px);
+  gap: clamp(10px, 3vw, 18px);
+  justify-items: center;
 }
 
 .game-card {
   position: relative;
+  width: min(100%, var(--game-w, 240px));
   min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
   text-align: center;
-  padding: clamp(10px, 3vw, 16px) clamp(10px, 3vw, 16px) clamp(14px, 3.6vw, 20px);
-  border: 1px solid var(--frame);
-  border-radius: 50% 50% 14px 14px / 120px 120px 14px 14px; /* ซุ้มโค้งแบบเวที */
-  background: var(--paper);
-  box-shadow: var(--lift);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   font-family: var(--font-body);
-  transition:
-    translate 0.35s var(--bounce),
-    box-shadow 0.2s ease,
-    background-color 0.25s ease;
 }
 
-.game-card:hover:not(:disabled) {
-  translate: 0 -4px;
-  border-color: var(--gold);
-  box-shadow: 0 18px 34px rgba(30, 42, 107, 0.2);
+.game-card:hover:not(:disabled) .fable-card,
+.game-card:focus-visible .fable-card {
+  translate: 0 -2%;
+  rotate: -1.4deg;
+  box-shadow: 0 16px 28px rgba(20, 25, 70, 0.36);
 }
 
-.game-card.picked {
-  border-color: var(--gold);
+.game-card:hover:not(:disabled) .fc-hero {
+  translate: 0 -6%;
+}
+
+.game-card:hover:not(:disabled) .fc-hero.small {
+  transition-delay: 0.08s;
+}
+
+.game-card.picked .fable-card {
   box-shadow:
-    0 0 0 3px rgba(201, 164, 92, 0.35),
-    var(--lift);
-  translate: 0 -3px;
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--gold),
+    0 10px 20px rgba(20, 25, 70, 0.3);
 }
 
-/* รูปเกมในซุ้มโค้ง: ตัวหมากสีงาช้างบนฟ้ากลางคืน สีประจำเกม (games.ts) เป็นแสงเรืองหลังตัวหมาก */
-.game-art {
-  background:
-    radial-gradient(closest-side at 50% 58%, color-mix(in srgb, var(--game, #fff) 60%, transparent), transparent),
-    linear-gradient(180deg, #151d52 0%, var(--night-1) 35%, var(--night-2) 100%);
-  align-self: stretch;
-  height: clamp(96px, 28vw, 150px);
-  border-radius: 50% 50% 8px 8px / 90px 90px 8px 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: clamp(64px, 19vw, 108px);
-  line-height: 1;
-  color: var(--ink);
-}
-
-.game-name {
-  font-family: var(--font-head);
-  font-weight: 700;
-  font-size: clamp(17px, 4.5vw, 21px);
+.game-card:disabled .fable-card {
+  filter: saturate(0.4) brightness(0.9);
 }
 
 .game-desc {
-  font-size: clamp(12px, 3.4vw, 14px);
-  line-height: 1.45;
+  font-size: clamp(12px, 3.3vw, 14px);
+  line-height: 1.4;
 }
 
 .game-card .pill {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 8px;
+  right: 8px;
 }
 
 .tc-grid {
@@ -2287,7 +2274,8 @@ body:has(.home)::before {
 
 .catalog {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(27vw, 130px), 1fr));
+  /* การ์ดสะสม: กว้างพอให้อ่านชื่อบนริบบิ้นได้ จอมือถือได้สองใบต่อแถว */
+  grid-template-columns: repeat(auto-fill, minmax(min(36vw, 168px), 1fr));
   gap: clamp(8px, 2.5vw, 14px);
 }
 
@@ -2366,29 +2354,6 @@ body:has(.home)::before {
 .overlay.toss {
   cursor: pointer;
   background: linear-gradient(180deg, #151d52 0%, var(--night-1) 30%, var(--night-2) 75%, #8493dc 100%);
-}
-
-.toss-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 22px 30px 16px;
-  background: var(--paper);
-  border: 1px solid var(--gold);
-  border-radius: 18px;
-  box-shadow:
-    0 0 0 5px var(--paper),
-    0 0 0 6px var(--gold),
-    0 30px 60px rgba(0, 0, 0, 0.35);
-  text-align: center;
-  animation: dialogIn 0.45s var(--ease-out) both;
-}
-
-.toss-title {
-  font-family: var(--font-head);
-  font-weight: 700;
-  font-size: 18px;
 }
 
 .coin-stage {
@@ -2470,18 +2435,6 @@ body:has(.home)::before {
   border-radius: 50%;
   background: rgba(30, 42, 107, 0.25);
   animation: coinShadow 2.4s both;
-}
-
-/* ผลขึ้นหลังเหรียญหยุด */
-.toss-result {
-  font-family: var(--font-head);
-  font-weight: 600;
-  font-size: clamp(20px, 5.5vw, 24px);
-  animation: tossResult 0.4s var(--bounce) 2.35s both;
-}
-
-.toss-skip {
-  opacity: 0.7;
 }
 
 @keyframes coinLift {
@@ -5225,33 +5178,30 @@ a.cb-card:focus-visible {
   }
 }
 
-/* ---- เลือกเกม: รูปในซุ้มสูงเท่าที่จอเหลือให้ การ์ดทั้งสี่ใบจึงอยู่ในจอเดียว ---- */
-.screen.play .game-art {
-  --art: clamp(52px, min(28vw, (100dvh - 452px) / 2), 150px);
-  height: var(--art);
-  font-size: calc(var(--art) * 0.72);
+/* ---- เลือกเกม: การ์ดกว้างเท่าที่ความสูงจอเหลือให้ (การ์ดสูง 1.5 เท่าของความกว้าง) สี่ใบจึงอยู่ในจอเดียว ---- */
+/* จอแคบ: สองแถว แถวละสองใบ เผื่อที่ให้แถบบน หัวเรื่อง และคำอธิบายสองบรรทัดใต้การ์ดแต่ละแถว */
+.screen.play {
+  --game-w: clamp(96px, (100dvh - 300px) / 3, 240px);
 }
 
-/* จอกว้างแต่เตี้ย: เรียงสี่ใบในแถวเดียว */
-@media (min-width: 900px) and (max-height: 720px) {
+/* จอกว้าง: สี่ใบในแถวเดียว เหมือนไพ่ที่ถืออยู่ในมือ */
+@media (min-width: 900px) {
   .screen.medium.play {
-    max-width: 1040px;
+    max-width: 1080px;
+    --game-w: clamp(120px, (100dvh - 260px) / 1.5, 250px);
   }
 
   .screen.play .game-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-
-  .screen.play .game-art {
-    --art: clamp(52px, min(14vw, 100dvh - 330px), 150px);
-  }
 }
 
-/* มือถือแนวนอน: สี่ใบในแถวเดียว เหลือแค่รูปกับชื่อเกม */
+/* มือถือแนวนอน: สี่ใบในแถวเดียว เหลือแค่การ์ด */
 @media (min-width: 600px) and (max-height: 520px) {
   .screen.medium.play {
     max-width: 900px;
     gap: 8px;
+    --game-w: clamp(90px, (100dvh - 150px) / 1.5, 240px);
   }
 
   .screen.play .title {
@@ -5263,17 +5213,8 @@ a.cb-card:focus-visible {
     gap: 10px;
   }
 
-  .screen.play .game-card {
-    padding: 8px 8px 10px;
-    gap: 4px;
-  }
-
   .screen.play .game-desc {
     display: none;
-  }
-
-  .screen.play .game-art {
-    --art: clamp(48px, 100dvh - 210px, 150px);
   }
 }
 
@@ -5730,78 +5671,118 @@ a.cb-card:focus-visible {
   color: #fbf8f1;
 }
 
-/* ---------- ชี้ที่หมาก: ป้ายชื่อหมาก ---------- */
+/* ---------- ชี้ที่หมาก: ป้ายชื่อและวิธีเดิน อยู่ข้างตัวหมาก ---------- */
 
-/* จอแคบ: ป้ายกระดาษกรอบทองเกาะขอบล่างของกระดาน (คร่อมกรอบ) ไม่ทับช่องที่ไฮไลต์อยู่ */
-.piece-tip {
+/* ป้ายกระดาษกรอบทองแบบคำบรรยายภาพในหนังสือนิทาน ตำแหน่งมาจาก GameBoard (placeTag): ด้านที่ทับช่องไฮไลต์น้อยที่สุด */
+.piece-tag {
+  --tag-gap: max(1cqw, 6px);
+  --tag-w: clamp(150px, 46cqw, 250px);
   position: absolute;
-  left: 50%;
-  bottom: 0;
   z-index: 11;
-  /* กึ่งกลางป้ายอยู่กลางช่องว่างระหว่างกระดานกับแถบผู้เล่น (กรอบกระดาน 6px + ระยะห่าง 8px) จึงแทบไม่ทับอะไร */
-  translate: -50% calc(50% + 7px);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  max-width: 96%;
-  padding: 0 12px;
-  border: 1px solid var(--gold);
-  border-radius: 999px;
-  background: var(--paper);
-  box-shadow: 0 4px 12px rgba(20, 25, 70, 0.25);
-  color: var(--ink);
-  font-size: 11.5px;
-  line-height: 1.5;
-  white-space: nowrap;
-  pointer-events: none;
-  animation: tipIn 0.16s var(--ease-out) both;
-}
-
-.piece-tip > b {
-  flex: none;
-  font-family: var(--font-head);
-  font-size: 13px;
-  color: var(--gold-ink);
-}
-
-.piece-tip > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--muted);
-}
-
-@keyframes tipIn {
-  from {
-    opacity: 0;
-  }
-}
-
-/* จอกว้าง: ชื่อและวิธีเดินอยู่ในแผงข้างกระดานแทน */
-.piece-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-width: 250px;
-  margin-top: 8px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--gold);
-  border-bottom: 1px solid var(--gold);
-  font-size: 13px;
+  gap: 1px;
+  width: max-content;
+  max-width: var(--tag-w);
+  padding: 6px 11px 7px;
+  border: 1.5px solid var(--gold);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    inset 0 0 0 2px var(--paper),
+    inset 0 0 0 3px rgba(201, 151, 58, 0.35),
+    0 6px 16px rgba(20, 25, 70, 0.28);
+  color: var(--ink);
+  font-size: clamp(11.5px, 1.9cqw, 13.5px);
   line-height: 1.45;
-  color: var(--muted);
-  animation: tipIn 0.16s var(--ease-out) both;
+  text-wrap: pretty;
+  pointer-events: none;
+  animation: tagIn 0.18s var(--ease-out) both;
 }
 
-.piece-info > b {
+.piece-tag > b {
   font-family: var(--font-head);
-  font-size: 17px;
+  font-size: 1.2em;
+  line-height: 1.3;
   color: var(--gold-ink);
 }
 
-@media (min-width: 1100px) and (min-height: 540px), (min-width: 900px) and (min-aspect-ratio: 7/5) and (min-height: 540px), (orientation: landscape) and (min-width: 560px) and (max-height: 539px) {
-  .piece-tip {
-    display: none;
+.piece-tag > span {
+  color: var(--muted);
+}
+
+/* เหนือหรือใต้หมาก: กึ่งกลางตรงกับหมาก แต่ไม่ล้นขอบซ้ายขวาของกระดาน */
+.piece-tag.above,
+.piece-tag.below {
+  left: clamp(var(--tag-w) / 2, var(--tag-x), 100% - var(--tag-w) / 2);
+  width: var(--tag-w);
+}
+
+.piece-tag.above {
+  translate: -50% calc(-100% - var(--tag-gap));
+}
+
+.piece-tag.below {
+  translate: -50% var(--tag-gap);
+}
+
+/* ซ้ายหรือขวาของหมาก: กึ่งกลางแนวตั้งตรงกับหมาก แต่ไม่ล้นขอบบนล่างของกระดาน (ป้ายสูงไม่เกินราวสองช่อง) */
+.piece-tag.right,
+.piece-tag.left {
+  top: clamp(12.5%, var(--tag-y), 87.5%);
+  translate: 0 -50%;
+}
+
+.piece-tag.right {
+  margin-left: var(--tag-gap);
+}
+
+.piece-tag.left {
+  margin-right: var(--tag-gap);
+}
+
+/* ปลายชี้ไปที่หมาก: สี่เหลี่ยมข้าวหลามตัดกรอบทอง ครึ่งหนึ่งซ่อนอยู่ใต้ป้าย */
+.piece-tag-tail {
+  --tag-gap: max(1cqw, 6px);
+  position: absolute;
+  z-index: 12;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--gold);
+  background: var(--paper);
+  rotate: 45deg;
+  pointer-events: none;
+  animation: tagIn 0.18s var(--ease-out) both;
+}
+
+.piece-tag-tail.above {
+  translate: -50% calc(-50% - var(--tag-gap) - 1px);
+  border-top-color: transparent;
+  border-left-color: transparent;
+}
+
+.piece-tag-tail.below {
+  translate: -50% calc(-50% + var(--tag-gap) + 1px);
+  border-bottom-color: transparent;
+  border-right-color: transparent;
+}
+
+.piece-tag-tail.right {
+  translate: calc(-50% + var(--tag-gap) + 1px) -50%;
+  border-top-color: transparent;
+  border-right-color: transparent;
+}
+
+.piece-tag-tail.left {
+  translate: calc(-50% - var(--tag-gap) - 1px) -50%;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+
+@keyframes tagIn {
+  from {
+    opacity: 0;
+    scale: 0.94;
   }
 }
 
@@ -6067,8 +6048,8 @@ a.cb-card:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .chat-open.unread,
-  .piece-tip,
-  .piece-info,
+  .piece-tag,
+  .piece-tag-tail,
   .stands-seat.taken .stands-chair {
     animation: none;
   }
@@ -6232,54 +6213,922 @@ a.cb-card:focus-visible {
   }
 }
 
-/* ---------- ภาพตัวอย่างของชุดหมากรุกในคลัง: ตัวหมากเป็นตัวเด่น ---------- */
+/* ---------- ไฮไลต์ช่องบนกระดาน: แสงที่ขอบในของช่องเต้นเบา ๆ ---------- */
+/* สีมาจาก --sq-glow ที่ GameBoard ใส่ให้ช่อง ประกาศใน no-preference เท่านั้น ผู้ที่ขอลดการเคลื่อนไหวจึงไม่เห็นการเต้น */
 
-.set-show {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border: 1px solid var(--gold);
-  border-radius: 14px;
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sq-pulse {
+    0%,
+    100% {
+      box-shadow: inset 0 0 0 0 transparent;
+    }
+
+    50% {
+      box-shadow: inset 0 0 2.4cqw 0.3cqw var(--sq-glow);
+    }
+  }
+}
+
+/* ---------- ฉากเปิดเกม: หนังสือนิทานเปิดออกกลางท้องฟ้ายามค่ำ ---------- */
+/*
+ * ลำดับภาพ (รวม 4.8 วินาที = TOSS_TOTAL_MS): ดาวระยิบและคำว่า "กาลครั้งหนึ่ง" ขึ้น หนังสือเปิด ตัวละครของสองฝั่งเด้งขึ้นมา
+ * เหรียญถูกโยนเหนือสันหนังสือ (เริ่มที่ --coin-at) พอเหรียญหยุด ริบบิ้นบอกฝ่ายและข้อความผลขึ้น แล้วภาพพุ่งเข้าไปในหนังสือ
+ * สไตล์พื้นฐานคือภาพตอนจบ การเคลื่อนไหวทั้งหมดเป็น keyframes แบบ from ผู้ที่ปิดการเคลื่อนไหวจึงเห็นผลทันที
+ */
+
+.overlay.toss {
+  --coin-at: 1.15s;
+  --dive-at: 4.28s;
+  flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 3px 10px rgba(30, 42, 107, 0.16);
+  animation:
+    fade 0.25s ease both,
+    storyDive 0.5s ease-in var(--dive-at) forwards;
 }
 
-.set-show > div {
-  aspect-ratio: 1;
+/* ดาวสองชั้น ระยิบสลับกัน และประกายสี่แฉกสีทอง */
+.story-sky,
+.story-sky::before,
+.story-sky::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.story-sky {
+  background-image:
+    radial-gradient(circle at 6% 14%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 17% 62%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 24% 8%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 33% 86%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 46% 5%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 58% 92%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 67% 12%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 78% 80%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 88% 22%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 94% 58%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 12% 90%, #ffffff 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 52% 96%, #ffffff 0 1.1px, transparent 1.8px);
+  animation: twinkle 2.3s ease-in-out infinite alternate;
+}
+
+.story-sky::before {
+  content: '';
+  background-image:
+    radial-gradient(circle at 10% 38%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 20% 26%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 29% 72%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 40% 94%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 63% 4%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 72% 90%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 83% 9%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 91% 76%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 96% 36%, #dfe4ff 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 3% 70%, #dfe4ff 0 1.5px, transparent 2.2px);
+  animation: twinkle 1.7s ease-in-out -0.9s infinite alternate-reverse;
+}
+
+.story-sky::after {
+  content: '';
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z' fill='%23f6dfa0'/%3E%3C/svg%3E") no-repeat 8% 22% / 20px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z' fill='%23f6dfa0'/%3E%3C/svg%3E") no-repeat 90% 12% / 26px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z' fill='%23f6dfa0'/%3E%3C/svg%3E") no-repeat 15% 78% / 14px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z' fill='%23f6dfa0'/%3E%3C/svg%3E") no-repeat 86% 84% / 18px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0Z' fill='%23f6dfa0'/%3E%3C/svg%3E") no-repeat 50% 3% / 12px;
+  animation: twinkle 2.9s ease-in-out -1.4s infinite alternate;
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.story-scene {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, clamp(340px, 46vw, 620px));
+  text-align: center;
+  color: #fbf8f1;
+  animation: storyZoom 0.5s ease-in var(--dive-at) forwards;
+}
+
+.story-once {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(28px, 7.4vw, 40px);
+  line-height: 1.25;
+  color: #f6dfa0;
+  text-shadow: 0 2px 16px rgba(246, 223, 160, 0.5);
+  animation: storyRise 0.6s var(--ease-out) 0.05s both;
+}
+
+.story-meeting {
+  font-size: clamp(14px, 3.8vw, 17px);
+  color: #dfe4ff;
+  animation: storyRise 0.6s var(--ease-out) 0.3s both;
+}
+
+/* หนังสือ: ปกสีครามขอบทอง ข้างในเป็นหน้ากระดาษสองหน้า */
+.story-book {
+  position: relative;
   display: grid;
-  place-items: center;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  margin: 14px 0 66px;
+  padding: 7px 7px 9px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #2f3a94, #1a2160);
+  box-shadow:
+    0 0 0 1.5px var(--gold),
+    inset 0 0 0 1px rgba(246, 223, 160, 0.4),
+    0 26px 50px rgba(0, 0, 0, 0.45);
+  perspective: 1400px;
+  animation: bookIn 0.7s var(--ease-out) 0.15s both;
 }
 
-/* เบี้ยตัวละครของสองฝั่ง: ช่องใหญ่ครึ่งความกว้าง */
-.set-show > .big {
-  grid-column: span 2;
+.story-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 10px 34px;
+  background-color: var(--paper);
+  color: var(--ink);
+  backface-visibility: hidden;
 }
 
-.set-show .show-piece {
-  width: 84%;
-  height: 84%;
+/* เงาเข้าหาสันหนังสือ */
+.story-page.left {
+  border-radius: 10px 2px 2px 10px;
+  background-image: linear-gradient(90deg, rgba(90, 60, 20, 0) 78%, rgba(90, 60, 20, 0.17));
+  transform-origin: right center;
+  animation: pageLeft 0.85s var(--ease-out) 0.3s both;
+}
+
+.story-page.right {
+  border-radius: 2px 10px 10px 2px;
+  background-image: linear-gradient(270deg, rgba(90, 60, 20, 0) 78%, rgba(90, 60, 20, 0.17));
+  transform-origin: left center;
+  animation: pageRight 0.85s var(--ease-out) 0.3s both;
+}
+
+/* ริบบิ้นบอกฝ่าย: ขึ้นเมื่อเหรียญหยุด */
+.story-ribbon {
+  padding: 1px 16px 2px;
+  background: linear-gradient(180deg, #f6dfa0, #dcae56);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%);
+  color: #4a3212;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(12px, 3.3vw, 14.5px);
+  white-space: nowrap;
+  animation: ribbonIn 0.45s var(--bounce) calc(var(--coin-at) + 2.25s) both;
+}
+
+/* ตัวละครนิทานของฝั่งนั้น ยืนในวงแสงทอง */
+.story-hero {
+  width: clamp(84px, 25vw, 132px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 223, 160, 0.6), rgba(246, 223, 160, 0) 70%);
+  animation: heroPop 0.55s var(--bounce) 0.95s both;
+}
+
+.story-page.right .story-hero {
+  animation-delay: 1.08s;
+}
+
+.story-hero-piece {
+  width: 100%;
+  height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 2px 1.5px rgba(20, 25, 70, 0.28));
+  filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
 }
 
-.set-show > .big .show-piece {
-  width: 92%;
-  height: 92%;
+.story-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-head);
+  font-size: clamp(13.5px, 3.7vw, 17px);
+}
+
+/* ชื่อขึ้นพร้อมตัวละคร */
+.story-name,
+.story-you {
+  animation: storyRise 0.45s var(--ease-out) 1.15s both;
+}
+
+.story-you {
+  padding: 0 9px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  color: var(--gold-ink);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* เหรียญวางคร่อมขอบล่างของหนังสือตรงสัน แล้วถูกดีดขึ้นเหนือหน้ากระดาษ */
+.story-book .coin-stage {
+  position: absolute;
+  left: 50%;
+  bottom: -62px;
+  z-index: 2;
+  translate: -50% 0;
+  scale: 0.8;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+
+.toss .coin-lift,
+.toss .coin,
+.toss .coin-shadow {
+  animation-delay: var(--coin-at);
+}
+
+.toss-title {
+  font-size: 13.5px;
+  color: #c9d0f7;
+}
+
+/* ผลขึ้นหลังเหรียญหยุด */
+.toss-result {
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: clamp(20px, 5.5vw, 26px);
+  line-height: 1.35;
+  text-shadow: 0 2px 12px rgba(10, 14, 50, 0.5);
+  animation: tossResult 0.4s var(--bounce) calc(var(--coin-at) + 2.35s) both;
+}
+
+.toss-skip {
+  margin-top: 4px;
+  color: #c9d0f7;
+  opacity: 0.75;
+}
+
+@keyframes storyRise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes bookIn {
+  from {
+    opacity: 0;
+    scale: 0.82;
+    translate: 0 26px;
+  }
+}
+
+@keyframes pageLeft {
+  from {
+    transform: rotateY(84deg);
+    filter: brightness(0.72);
+  }
+}
+
+@keyframes pageRight {
+  from {
+    transform: rotateY(-84deg);
+    filter: brightness(0.72);
+  }
+}
+
+@keyframes heroPop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: 0 14px;
+  }
+}
+
+@keyframes ribbonIn {
+  from {
+    opacity: 0;
+    scale: 0.5;
+    translate: 0 -6px;
+  }
+}
+
+/* จบฉาก: ภาพพุ่งเข้าไปในหนังสือแล้วจางออก เผยกระดานที่อยู่ข้างหลัง */
+@keyframes storyDive {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes storyZoom {
+  to {
+    scale: 1.5;
+  }
+}
+
+/* จอเตี้ย (มือถือแนวนอน): ย่อให้เห็นครบในจอเดียว */
+@media (max-height: 520px) {
+  .story-once {
+    font-size: 22px;
+  }
+
+  .story-meeting {
+    display: none;
+  }
+
+  .story-book {
+    width: min(100%, 400px);
+    margin: 6px 0 46px;
+  }
+
+  .story-page {
+    padding: 6px 10px 22px;
+  }
+
+  .story-hero {
+    width: 62px;
+  }
+
+  .story-book .coin-stage {
+    bottom: -44px;
+    scale: 0.56;
+  }
+
+  .toss-title {
+    display: none;
+  }
+}
+
+/* ---------- การ์ดสะสมของชุดหมากรุก (FableCard) ---------- */
+/* ขนาดทุกอย่างคิดจากความกว้างการ์ด (cqw) พิกัดตรงกับกรอบ SVG ขนาด 200 × 300 ใน FableCard.tsx */
+
+.fable-card {
+  --card-deep: var(--night-1);
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  container-type: inline-size;
+  overflow: hidden;
+  /* หน่วย cqw ของตัวการ์ดเองอ้างถึง container ชั้นนอก จึงใช้ % ที่นี่ ส่วนชิ้นส่วนข้างในใช้ cqw ได้ */
+  border-radius: 7% / 4.67%;
+  /* พื้นสีเข้มของชุด ทับด้วยลายข้าวหลามตัดจาง ๆ และแสงสว่างจากด้านบน */
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.055) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.055) 75%) 0 0 / 14% 9.33%,
+    linear-gradient(-45deg, rgba(0, 0, 0, 0.1) 25%, transparent 25% 75%, rgba(0, 0, 0, 0.1) 75%) 0 0 / 14% 9.33%,
+    var(--card-deep);
+  box-shadow: 0 5px 14px rgba(20, 25, 70, 0.28);
+  transition:
+    translate 0.4s var(--bounce),
+    rotate 0.4s var(--bounce),
+    box-shadow 0.3s ease;
+}
+
+/* เวทีของตัวละคร: กลางการ์ด เหนือริบบิ้น */
+.fc-stage {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 11%;
+  bottom: 19%;
+}
+
+/* ตัวละครและตัวหมากบนการ์ดมีขอบทองรอบตัวแบบสติกเกอร์ จึงเด่นขึ้นจากพื้นเข้มแม้ตัวจะสีเดียวกับพื้น */
+.fc-hero {
+  position: absolute;
+  height: auto;
+  aspect-ratio: 1;
+  overflow: visible;
+  filter: drop-shadow(0.75cqw 0 0 #f0c987) drop-shadow(-0.75cqw 0 0 #f0c987) drop-shadow(0 0.75cqw 0 #f0c987) drop-shadow(0 -0.75cqw 0 #f0c987)
+    drop-shadow(0 1.4cqw 1.2cqw rgba(0, 0, 0, 0.3));
   transition: translate 0.4s var(--bounce);
 }
 
-/* ชี้ที่ชุดไหน ตัวละครของชุดนั้นเด้งขึ้นเล็กน้อย ฝั่งดำตามหลังนิดหนึ่ง */
-.catalog-item:hover .set-show > .big .show-piece,
-.slot-pick:hover .set-show > .big .show-piece {
-  translate: 0 -5%;
+/* ตัวใหญ่กลางการ์ด */
+.fc-hero.big {
+  left: 4%;
+  bottom: 0;
+  width: 92%;
 }
 
-.catalog-item:hover .set-show > .big + .big .show-piece,
-.slot-pick:hover .set-show > .big + .big .show-piece {
-  transition-delay: 0.07s;
+/* ตัวเล็กยืนบนหัวตัวใหญ่ เยื้องไปทางซ้าย */
+.fc-hero.small {
+  left: 4%;
+  top: 0;
+  width: 42%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .set-show > .big .show-piece {
-    transition: none;
+/* ตัวหมากที่ตัวใหญ่กอดไว้ (การ์ดเกม) */
+.fc-hero.held {
+  right: 0;
+  bottom: -3%;
+  width: 50%;
+}
+
+.fc-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ชื่อบนริบบิ้น: ชื่อยาวขึ้นสองบรรทัด */
+.fc-name {
+  position: absolute;
+  left: 13%;
+  right: 13%;
+  top: 77%;
+  height: 11%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 7cqw;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+  color: #6b3f12;
+}
+
+/* ประกายดาวกะพริบช้า ๆ สลับจังหวะกัน */
+.fc-spark {
+  animation: fcTwinkle 2.6s ease-in-out infinite;
+}
+
+@keyframes fcTwinkle {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+    scale: 0.78;
+  }
+}
+
+/* ชี้ที่การ์ด: การ์ดลอยขึ้นและเอียงเล็กน้อย ตัวละครเด้ง ฝั่งดำตามหลังนิดหนึ่ง */
+.catalog-item:hover .fable-card,
+.slot-pick:hover .fable-card {
+  translate: 0 -1.5%;
+  rotate: -1.2deg;
+  box-shadow: 0 12px 22px rgba(20, 25, 70, 0.34);
+}
+
+.catalog-item:hover .fc-hero,
+.slot-pick:hover .fc-hero {
+  translate: 0 -6%;
+}
+
+.catalog-item:hover .fc-hero.small,
+.slot-pick:hover .fc-hero.small {
+  transition-delay: 0.08s;
+}
+
+/* การ์ดที่เลือกอยู่: วงทองรอบการ์ด */
+.catalog-item[aria-pressed='true'] .fable-card {
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 5px var(--gold),
+    0 8px 18px rgba(20, 25, 70, 0.3);
+}
+
+/* ---------- ตัวละครนิทานแทนรูปโปรไฟล์ และในจุดต่าง ๆ ของระบบ ---------- */
+
+/* ผู้เล่นที่ไม่มีรูปโปรไฟล์: ตัวละครของฝั่งนั้นในวงกลม */
+.avatar-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.avatar-hero-art {
+  width: 118%;
+  height: 118%;
+  flex: none;
+  translate: 0 6%;
+}
+
+/* ห้องรอ: ตัวละครสองตัวของชุดที่เลือก ยืนซ้อนกันในวงกลม */
+.hero-duo {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-duo-back,
+.hero-duo-front {
+  position: absolute;
+}
+
+.hero-duo-back {
+  right: -10%;
+  top: -2%;
+  width: 72%;
+  height: 72%;
+}
+
+.hero-duo-front {
+  left: -8%;
+  bottom: -10%;
+  width: 88%;
+  height: 88%;
+}
+
+/* ปุ่มเลือกชุด: หน้าตัวละครฝ่ายขาวบนสีเข้มของชุด */
+.hero-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.hero-swatch-art {
+  width: 150%;
+  height: 150%;
+  flex: none;
+  translate: 0 12%;
+}
+
+/* ป็อปอัปจบเกม: ตัวละครในซุ้มเหรียญ ชนะแล้วเด้ง แพ้แล้วก้มหน้าเล็กน้อย */
+.result-hero {
+  width: 92%;
+  height: auto;
+  margin-top: 14%;
+  filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
+}
+
+.result-hero.win {
+  animation: heroCheer 0.9s var(--bounce) 0.2s both;
+}
+
+.result-hero.loss {
+  rotate: -7deg;
+  opacity: 0.9;
+}
+
+@keyframes heroCheer {
+  0% {
+    translate: 0 10%;
+    scale: 0.8;
+  }
+
+  55% {
+    translate: 0 -10%;
+    scale: 1.06;
+  }
+}
+
+/* การ์ดจากไฟล์ภาพ: ภาพเต็มใบ ชื่อวางทับริบบิ้นในภาพ */
+.fable-card.art {
+  background: var(--night-1);
+}
+
+.fc-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fable-card.art .fc-name {
+  left: 21%;
+  right: 21%;
+  font-size: 7.6cqw;
+}
+
+/* ---------- ฉากตัวละครโผล่ (CutIn): ตอนกินหมาก และตอน Checkmate ---------- */
+/*
+ * แถบสีของฝั่งนั้นพาดเฉียงกลางกระดาน ตัวละครพุ่งเข้ามาจากด้านข้าง คำตัวโตเข้ามาจากอีกด้าน มีเส้นแสงตัดและดาวพุ่งผ่าน
+ * แล้วทั้งฉากหายไปเอง กินหมาก 1.15 วินาที / Checkmate 2.5 วินาที (--cut-ms) ทุกการเคลื่อนไหวจบที่ค่าโปร่งใส
+ * ผู้ที่ปิดการเคลื่อนไหวจึงไม่เห็นฉากนี้เลย (สไตล์พื้นฐานคือซ่อน)
+ */
+
+.cutin {
+  --cut-ms: 1.15s;
+  position: absolute;
+  inset: 0;
+  /* เหนือป้ายคำอธิบายหมาก (z-index 11–12) ฉากจึงไม่ถูกป้ายบัง */
+  z-index: 13;
+  overflow: hidden;
+  border-radius: 4px;
+  container-type: inline-size;
+  pointer-events: none;
+  opacity: 0;
+  animation: cutLife var(--cut-ms) linear both;
+}
+
+.cutin.kind-mate {
+  --cut-ms: 2.5s;
+}
+
+@keyframes cutLife {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  6%,
+  86% {
+    opacity: 1;
+  }
+}
+
+/* แถบสี: ขอบทองสองชั้น พาดตรงกลางกระดาน กวาดเข้ามาแล้วค้าง (เจ้าของโปรเจกต์: แถบและข้อความเอียงดูไม่สวย ให้ตรง) */
+.cutin-band {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  top: 50%;
+  height: 34cqw;
+  margin-top: -17cqw;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cut) 86%, #fff) 0%, var(--cut) 55%, color-mix(in srgb, var(--cut) 88%, #000) 100%);
+  box-shadow:
+    0 0 0 0.7cqw #f0c987,
+    0 0 0 1.5cqw rgba(20, 25, 70, 0.55),
+    0 3cqw 6cqw rgba(0, 0, 0, 0.35);
+  animation: cutBand var(--cut-ms) cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.cutin.kind-mate .cutin-band {
+  height: 44cqw;
+  margin-top: -22cqw;
+}
+
+@keyframes cutBand {
+  0% {
+    scale: 1 0;
+  }
+
+  12%,
+  84% {
+    scale: 1 1;
+  }
+
+  100% {
+    scale: 1 0;
+  }
+}
+
+/* เส้นความเร็วในแถบ วิ่งไปทางที่ตัวละครพุ่งเข้ามา */
+.cutin-speed {
+  position: absolute;
+  inset: 0 -40%;
+  background: repeating-linear-gradient(90deg, transparent 0 9cqw, color-mix(in srgb, var(--cut-ink) 16%, transparent) 9cqw 9.6cqw, transparent 9.6cqw 21cqw);
+  animation: cutSpeed 0.5s linear infinite;
+}
+
+.cutin.from-left .cutin-speed {
+  animation-direction: reverse;
+}
+
+@keyframes cutSpeed {
+  to {
+    translate: -21cqw 0;
+  }
+}
+
+/* ตัวละครตัวใหญ่: พุ่งเข้าจากด้านข้าง เลยไปนิดแล้วเด้งกลับ มีขอบสีครีมรอบตัวแบบสติกเกอร์ กินที่ครึ่งหนึ่งของกระดาน */
+.cutin-hero {
+  position: absolute;
+  bottom: 17%;
+  width: 54cqw;
+  height: auto;
+  aspect-ratio: 1;
+  overflow: visible;
+  filter: drop-shadow(0.5cqw 0 0 #fff6da) drop-shadow(-0.5cqw 0 0 #fff6da) drop-shadow(0 0.5cqw 0 #fff6da) drop-shadow(0 -0.5cqw 0 #fff6da)
+    drop-shadow(0 2cqw 1.6cqw rgba(0, 0, 0, 0.4));
+  animation: cutHero var(--cut-ms) cubic-bezier(0.2, 1.3, 0.3, 1) both;
+}
+
+.cutin.kind-mate .cutin-hero {
+  width: 60cqw;
+  bottom: 13%;
+}
+
+.cutin.from-right .cutin-hero {
+  right: -3%;
+  --from: 70cqw;
+}
+
+.cutin.from-left .cutin-hero {
+  left: -3%;
+  --from: -70cqw;
+}
+
+@keyframes cutHero {
+  0% {
+    translate: var(--from) 0;
+    scale: 0.7;
+  }
+
+  22% {
+    translate: 0 0;
+    scale: 1.06;
+  }
+
+  30%,
+  82% {
+    translate: 0 0;
+    scale: 1;
+  }
+
+  100% {
+    translate: var(--from) 0;
+    scale: 0.9;
+  }
+}
+
+/* ข้อความ: อยู่กลางครึ่งแถบฝั่งตรงข้ามกับตัวละคร วางตรง ป้ายเล็กอยู่บน คำตัวโตอยู่ล่าง */
+.cutin-text {
+  position: absolute;
+  top: 50%;
+  width: 48%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4cqw;
+  translate: 0 -50%;
+  animation: cutWord var(--cut-ms) cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+
+.cutin.from-right .cutin-text {
+  left: 1.5%;
+  --word-from: -60cqw;
+}
+
+.cutin.from-left .cutin-text {
+  right: 1.5%;
+  --word-from: 60cqw;
+}
+
+@keyframes cutWord {
+  0%,
+  8% {
+    translate: var(--word-from) -50%;
+    opacity: 0;
+  }
+
+  26%,
+  82% {
+    translate: 0 -50%;
+    opacity: 1;
+  }
+
+  100% {
+    translate: calc(var(--word-from) * -0.4) -50%;
+    opacity: 0;
+  }
+}
+
+/* ป้ายเล็กบอกว่าเกิดอะไรขึ้น: แถบครีมขอบทองแบบริบบิ้น */
+/* ตัวอักษรต้องอยู่กลางป้ายทั้งแนวนอนและแนวตั้ง (เจ้าของโปรเจกต์กำหนด 2026-11-28): ตัดที่ว่างเหนือและใต้ตัวอักษรของฟอนต์ออก
+   (text-box) แล้วใช้ระยะขอบบนล่างเท่ากัน เบราว์เซอร์ที่ยังไม่รองรับใช้ระยะขอบที่ชดเชยด้วยตาแทน */
+.cutin-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5em 1em 0.42em;
+  border: 0.35cqw solid #c9973a;
+  border-radius: 999px;
+  background: #fff6da;
+  box-shadow: 0 0.6cqw 0 rgba(0, 0, 0, 0.25);
+  color: #4a3212;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 3.7cqw;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .cutin-tag {
+    padding: 0.62em 1em;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.cutin.kind-mate .cutin-tag {
+  font-size: 4.6cqw;
+}
+
+/* Check: ใหญ่กว่าตอนกินเล็กน้อย อยู่นานขึ้นนิดหนึ่ง */
+.cutin.kind-check {
+  --cut-ms: 1.35s;
+}
+
+/* คำพูดตัวโต: ตัวหนาเอียง สีครีม ขอบเข้มหนา มีเงาซ้อนเป็นชั้นให้ดูนูน ขนาดมาจาก CutIn (พอดีกับครึ่งแถบ ไม่เกินสองบรรทัด) */
+.cutin-word {
+  font-family: var(--font-head);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1.12;
+  text-align: center;
+  /* แต่ละบรรทัดมาจากจุดตัดที่กำหนดไว้กับคำ ไม่ตัดเองกลางบรรทัด */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  white-space: nowrap;
+  color: #fff6da;
+  -webkit-text-stroke: 0.9cqw #2b2a33;
+  paint-order: stroke fill;
+  text-shadow:
+    0.35cqw 0.35cqw 0 #2b2a33,
+    0.7cqw 0.7cqw 0 #2b2a33,
+    1.05cqw 1.05cqw 0 #2b2a33,
+    1.4cqw 1.4cqw 0 rgba(0, 0, 0, 0.35);
+}
+
+/* เส้นแสงสองเส้นตัดผ่านฉาก */
+.cutin-slash {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: 50%;
+  height: 0.9cqw;
+  background: linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent);
+  box-shadow: 0 0 2cqw #fff;
+  animation: cutSlash var(--cut-ms) ease-out both;
+}
+
+.cutin-slash.a {
+  rotate: 38deg;
+}
+
+.cutin-slash.b {
+  rotate: -52deg;
+  animation-delay: 0.07s;
+}
+
+@keyframes cutSlash {
+  0%,
+  6% {
+    scale: 0 1;
+    opacity: 1;
+  }
+
+  22% {
+    scale: 1 1;
+    opacity: 1;
+  }
+
+  40%,
+  100% {
+    scale: 1 0.2;
+    opacity: 0;
+  }
+}
+
+/* ดาวสี่แฉกพุ่งผ่านแถบ */
+.cutin-star {
+  position: absolute;
+  aspect-ratio: 1;
+  background: #fff6da;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  animation: cutStar var(--cut-ms) ease-out both;
+}
+
+@keyframes cutStar {
+  0%,
+  8% {
+    scale: 0;
+    opacity: 0;
+  }
+
+  28% {
+    scale: 1.2;
+    opacity: 1;
+  }
+
+  80% {
+    scale: 0.9;
+    rotate: 40deg;
+    opacity: 0.9;
+  }
+
+  100% {
+    scale: 0;
+    rotate: 70deg;
+    opacity: 0;
   }
 }

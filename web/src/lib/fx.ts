@@ -18,9 +18,9 @@ export const FX_TYPES: { id: FxType; name: string; icon: string; color: string }
 ]
 
 export const FX_EVENTS: { id: FxEventKind; label: string; desc: string }[] = [
-  { id: 'capture', label: 'เมื่อกินหมาก', desc: 'เล่นตรงช่องที่กินได้' },
-  { id: 'check', label: 'เมื่อ Check', desc: 'เล่นที่คิงหรือขุนของฝ่ายที่ถูกรุก พร้อมป้าย "Check!" (หมากรุกสากลและหมากรุกไทย)' },
-  { id: 'mate', label: 'เมื่อ Checkmate', desc: 'เล่นเต็มกระดานพร้อมป้าย "Checkmate!" และเมื่อชนะบนกระดานในหมากฮอสกับหมากหนีบ' },
+  { id: 'capture', label: 'ตอนกินหมาก', desc: 'ขึ้นตรงช่องที่กิน' },
+  { id: 'check', label: 'ตอน Check', desc: 'ขึ้นที่คิงหรือขุนที่ถูกรุก พร้อมคำว่า Check ใช้กับหมากรุกสากลและหมากรุกไทย' },
+  { id: 'mate', label: 'ตอน Checkmate', desc: 'ขึ้นเต็มกระดานพร้อมคำว่า Checkmate รวมถึงตอนชนะในหมากฮอสและหมากหนีบ' },
 ]
 
 export type FxPrefs = Record<FxEventKind, FxType>
@@ -58,6 +58,8 @@ export interface FxEvent {
   square: string | null
   /** ช่องของหมากฝ่ายตรงข้ามที่ถูกกินทุกตัวในตานี้ (การกินเล่นที่ช่องเหล่านี้) */
   squares?: string[]
+  /** ตัวอักษร FEN ของหมากที่ถูกกิน เรียงตาม squares (ใช้เลือกคำพูดในฉากตัวละครโผล่: กินเบี้ย กินตัวใหญ่ กินควีน) */
+  pieces?: string[]
 }
 
 /** หมากบนกระดานจาก FEN: ช่อง → ตัวอักษรของหมาก (ตัวพิมพ์ใหญ่ = ขาว) ใช้ได้กับทุกเกมในระบบ */
@@ -121,7 +123,10 @@ export function fxEventFor(prev: StateMsg | null, next: StateMsg, checkedSquare:
     return { kind: 'mate', square }
   }
   if (checkedSquare) return { kind: 'check', square: checkedSquare }
-  if (taken.length > 0) return { kind: 'capture', square: taken[0], squares: taken }
+  if (taken.length > 0) {
+    const before = boardOf(prev.fen)
+    return { kind: 'capture', square: taken[0], squares: taken, pieces: taken.map((sq) => before.get(sq) ?? '') }
+  }
   return null
 }
 
