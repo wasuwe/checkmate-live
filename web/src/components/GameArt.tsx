@@ -11,6 +11,7 @@ const GAME_ART: Record<string, { src: string; tint: string }> = {
   chess: { src: '/cards/pieces-chess.webp', tint: '#3F5FB0' },
   makruk: { src: '/cards/pieces-makruk.webp', tint: '#C58A2E' },
   checkers: { src: '/cards/pieces-checkers.webp', tint: '#3E9160' },
+  neeb: { src: '/cards/pieces-neeb.webp', tint: '#7D58B5' },
 }
 
 /** เกมที่ยังไม่มีไฟล์ภาพ: ตัวหมากของเกมนั้นสองสีที่วาดในโค้ด */
