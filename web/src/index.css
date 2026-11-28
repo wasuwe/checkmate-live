@@ -1620,7 +1620,7 @@ body:has(.home)::before {
   translate: 0 -6%;
 }
 
-.game-card:hover:not(:disabled) .fc-hero.small {
+.game-card:hover:not(:disabled) .fc-hero.back {
   transition-delay: 0.08s;
 }
 
@@ -6616,25 +6616,35 @@ a.cb-card:focus-visible {
   transition: translate 0.4s var(--bounce);
 }
 
-/* ตัวใหญ่กลางการ์ด */
-.fc-hero.big {
-  left: 4%;
-  bottom: 0;
-  width: 92%;
+/* ตัวคิงภาพวาดของสองฝั่งบนการ์ดชุด: ภาพมีขอบสติกเกอร์สีครีมในตัวอยู่แล้ว จึงไม่ต้องมีขอบทองซ้ำ เหลือแต่เงา
+   ฐานของตัวหมากจมลงหลังริบบิ้นเล็กน้อย ฝ่ายดำตัวใหญ่อยู่หลังทางขวา ฝ่ายขาวอยู่หน้าทางซ้าย */
+.fc-hero.duo {
+  filter: drop-shadow(0 1.4cqw 1.2cqw rgba(0, 0, 0, 0.35));
 }
 
-/* ตัวเล็กยืนบนหัวตัวใหญ่ เยื้องไปทางซ้าย */
-.fc-hero.small {
-  left: 4%;
-  top: 0;
-  width: 42%;
+.fc-hero.duo.back {
+  right: -13%;
+  bottom: -1%;
+  width: 94%;
 }
 
-/* ตัวหมากที่ตัวใหญ่กอดไว้ (การ์ดเกม) */
-.fc-hero.held {
-  right: 0;
+.fc-hero.duo.front {
+  left: -9%;
   bottom: -3%;
-  width: 50%;
+  width: 78%;
+}
+
+/* การ์ดเกมที่ยังไม่มีไฟล์ภาพ: ตัวหมากของเกมสองสีวางเยื้องกันกลางการ์ด */
+.fc-hero.solo.back {
+  right: 4%;
+  bottom: 24%;
+  width: 56%;
+}
+
+.fc-hero.solo.front {
+  left: 4%;
+  bottom: 6%;
+  width: 62%;
 }
 
 .fc-frame {
@@ -6694,8 +6704,8 @@ a.cb-card:focus-visible {
   translate: 0 -6%;
 }
 
-.catalog-item:hover .fc-hero.small,
-.slot-pick:hover .fc-hero.small {
+.catalog-item:hover .fc-hero.back,
+.slot-pick:hover .fc-hero.back {
   transition-delay: 0.08s;
 }
 
