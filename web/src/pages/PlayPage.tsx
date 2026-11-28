@@ -1,14 +1,9 @@
-import { PieceIcon } from '../components/PieceIcon'
-import type { Kind } from '../lib/pieceSets'
-import type { Color } from '../lib/protocol'
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
+import { GameCard } from '../components/FableCard'
 import { createRoom, CreateRoomError } from '../lib/api'
 import { DEFAULT_TIME_CONTROL, TIME_CONTROLS } from '../lib/clock'
 import { GAMES, isGameId, type GameType } from '../lib/games'
 import { roomPath } from '../lib/router'
-
-/** ตัวหมากประจำเกมบนการ์ดเลือกเกม: [ชนิด, สี] */
-const GAME_ICON: Record<string, [Kind, Color]> = { chess: ['N', 'w'], makruk: ['R', 'w'], checkers: ['H', 'w'], neeb: ['O', 'w'] }
 
 interface Props {
   navigate: (to: string) => void
@@ -27,7 +22,7 @@ export function PlayPage({ navigate }: Props) {
     try {
       navigate(roomPath(await createRoom(timeControl, isGameId(picked?.id) ? picked.id : 'chess')))
     } catch (err) {
-      setError(err instanceof CreateRoomError ? err.message : 'สร้างห้องไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่')
+      setError(err instanceof CreateRoomError ? err.message : 'สร้างห้องไม่ได้ เช็กเน็ตแล้วลองใหม่')
       setCreating(false)
     }
   }
@@ -49,12 +44,9 @@ export function PlayPage({ navigate }: Props) {
             disabled={g.soon}
             onClick={() => setPicked(g)}
           >
-            <div className="game-art" style={{ '--game': g.bg } as CSSProperties} aria-hidden="true">
-              <PieceIcon kind={GAME_ICON[g.id]?.[0] ?? 'N'} color={GAME_ICON[g.id]?.[1] ?? 'w'} />
-            </div>
-            <div className="game-name">{g.name}</div>
+            <GameCard game={g.id} name={g.name} />
             <div className="game-desc pretty">{g.desc}</div>
-            {g.soon && <div className="pill">เร็วๆ นี้</div>}
+            {g.soon && <div className="pill">เร็ว ๆ นี้</div>}
           </button>
         ))}
       </div>
@@ -70,17 +62,17 @@ export function PlayPage({ navigate }: Props) {
           >
             <div className="row">
               <h2 className="dialog-title grow" id="new-game-title">
-                เริ่มเกมใหม่ · {picked.name}
+                เล่น{picked.name}
               </h2>
               <button type="button" className="close" aria-label="ปิด" onClick={close}>
                 ✕
               </button>
             </div>
             <p className="small pretty">
-              สร้างห้องแล้วส่งลิงก์ให้เพื่อน คนแรกที่เข้ามาจะเป็นคู่แข่ง คนถัดไปเป็นผู้ชม
+              สร้างห้องแล้วส่งลิงก์ให้เพื่อน คนแรกที่เข้ามาจะได้เล่นกับคุณ คนที่มาทีหลังเป็นผู้ชม
             </p>
             <div className="small" style={{ fontWeight: 600 }} id="tc-label">
-              เวลาเล่นต่อฝั่ง
+              เวลาฝ่ายละ
             </div>
             <div className="tc-grid" role="group" aria-labelledby="tc-label">
               {TIME_CONTROLS.map((tc) => (

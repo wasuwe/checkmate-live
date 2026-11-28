@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { keepThaiWords } from '../lib/thaiBreak'
 import { gameName, isGameId, PLAYABLE } from '../lib/games'
 import { pieceSvg, useSetPrefs } from '../lib/pieceSets'
 import type { GameId } from '../lib/protocol'
@@ -27,7 +28,7 @@ export function RulesPage({ navigate }: Props) {
 
   return (
     <main className="screen wide" style={{ gap: 20 }}>
-      <h1 className="title">กฎการเล่น · {gameName(game)}</h1>
+      <h1 className="title">กติกา{gameName(game)}</h1>
       <div className="row wrap" role="group" aria-label="เลือกเกม" style={{ justifyContent: 'center' }}>
         {PLAYABLE.map((id) => (
           <button key={id} type="button" className="chip" aria-pressed={id === game} onClick={() => pick(id)}>
@@ -43,13 +44,13 @@ export function RulesPage({ navigate }: Props) {
               {b.title}
             </h2>
             <p className="pretty" style={{ fontSize: 15, lineHeight: 1.6 }}>
-              {b.body}
+              {keepThaiWords(b.body)}
             </p>
           </section>
         ))}
       </div>
 
-      <h2 className="subtitle">หมากแต่ละตัวเดินอย่างไร</h2>
+      <h2 className="subtitle">หมากแต่ละตัวเดินยังไง</h2>
       <div className="piece-grid">
         {rules.pieces.map((p) => (
           <section key={p.kind} className="card side piece-card">
@@ -78,7 +79,7 @@ export function RulesPage({ navigate }: Props) {
                 </h3>
               </div>
               <p className="small pretty" style={{ lineHeight: 1.55 }}>
-                {p.desc}
+                {keepThaiWords(p.desc)}
               </p>
             </div>
           </section>
@@ -108,7 +109,7 @@ export function RulesPage({ navigate }: Props) {
                   {ex.title}
                 </h3>
                 <p className="small pretty" style={{ lineHeight: 1.55 }}>
-                  {ex.caption}
+                  {keepThaiWords(ex.caption)}
                 </p>
               </div>
             </section>
@@ -136,7 +137,7 @@ export function RulesPage({ navigate }: Props) {
           <div key={r.title}>
             <h3 style={{ fontFamily: 'var(--font-body)', fontWeight: 700, fontSize: 16 }}>{r.title}</h3>
             <p className="pretty" style={{ fontSize: 15, lineHeight: 1.6 }}>
-              {r.body}
+              {keepThaiWords(r.body)}
             </p>
           </div>
         ))}
