@@ -6,7 +6,7 @@ import { countdownSeconds, lobbyHint, mySeat, SEAT_STATUS_TEXT, seatName, seatSt
 import type { LobbyInfo, LobbySeat, StateMsg } from '../lib/protocol'
 import { formatRoomCode } from '../lib/text'
 import { Avatar } from './Avatar'
-import { heroSvg, SETS, useSetPrefs, type BoardSet } from '../lib/pieceSets'
+import { characterSvg, SETS, useSetPrefs, type BoardSet } from '../lib/pieceSets'
 import { PiecePicker } from './PiecePicker'
 import { Stands } from './Stands'
 
@@ -247,8 +247,8 @@ function ShareButton() {
 function HeroDuo({ set }: { set: BoardSet }) {
   return (
     <span className="hero-duo" style={{ background: set.dark }}>
-      {heroSvg(set, 'b', { className: 'hero-duo-back' })}
-      {heroSvg(set, 'w', { className: 'hero-duo-front' })}
+      {characterSvg(set, 'b', 'K', { className: 'hero-duo-back' })}
+      {characterSvg(set, 'w', 'K', { className: 'hero-duo-front' })}
     </span>
   )
 }
