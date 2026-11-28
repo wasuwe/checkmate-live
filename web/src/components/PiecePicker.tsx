@@ -1,4 +1,4 @@
-import { heroSvg, setById, updateSetPrefs, useSetPrefs, withActive } from '../lib/pieceSets'
+import { characterSvg, setById, updateSetPrefs, useSetPrefs, withActive } from '../lib/pieceSets'
 
 /** ปุ่มสลับชุดหมากรุกจากชุดที่เก็บไว้ มีผลกับหน้าจอของผู้เลือกเท่านั้น คู่แข่งเห็นชุดของตัวเอง */
 export function PiecePicker() {
@@ -16,7 +16,7 @@ export function PiecePicker() {
             onClick={() => updateSetPrefs((p) => withActive(p, slot))}
           >
             <span className="swatch hero-swatch" style={{ background: set.dark }}>
-              {heroSvg(set, 'w', { className: 'hero-swatch-art' })}
+              {characterSvg(set, 'w', 'K', { className: 'hero-swatch-art' })}
             </span>
             {set.name}
           </button>

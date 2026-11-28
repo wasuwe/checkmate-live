@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { heroSvg, setById, type BoardSet, type Kind } from '../lib/pieceSets'
-import { PieceIcon } from './PieceIcon'
+import { characterSvg, type BoardSet } from '../lib/pieceSets'
 
 /**
  * การ์ดสะสมของชุดหมากรุกหนึ่งชุด (เจ้าของโปรเจกต์กำหนด 2026-11-28 จากภาพอ้างอิง: ตัวละครน่ารักเส้นขอบหนาลงสีเรียบ
@@ -10,9 +9,6 @@ import { PieceIcon } from './PieceIcon'
  * สองสีของชุดแบ่งเฉียง มีตัวละครนิทานของสองฝั่งยืนเยื้องกัน (ขาวบนช่องเข้ม ดำบนช่องอ่อน) กรอบ ประกาย และริบบิ้นเป็นเส้นทองเหมือนกันทุกชุด
  * ชื่อชุดบนริบบิ้นเป็นข้อความจริง (ตัวอักษรของเว็บ) ขนาดทุกอย่างคิดจากความกว้างการ์ด (หน่วย cqw) การ์ดจึงย่อขยายได้
  */
-/** สีเส้นของตัวละครบนการ์ด: น้ำตาลทอง เข้ากับกรอบและขอบสติกเกอร์สีทอง */
-const CARD_INK = '#7A4416'
-
 /**
  * โครงของการ์ด (เจ้าของโปรเจกต์ส่งภาพเป้าหมาย 2026-11-28: การ์ดราชสีห์กอดตัวคิง มีหนูตัวเล็กยืนบนหัว)
  * พื้นสีเข้มของชุดทั้งใบ ตัวละครตัวใหญ่อยู่กลางการ์ด มีขอบทองรอบตัวแบบสติกเกอร์ ดาวเรืองแสงกระจายรอบ ๆ
@@ -32,67 +28,16 @@ function CardShell({ set, name, className, children }: { set: BoardSet; name: st
   )
 }
 
-/** การ์ดสะสมของชุดหมากรุก: ตัวละครฝ่ายดำตัวใหญ่ ตัวละครฝ่ายขาวตัวเล็กยืนอยู่บนหัว */
+/**
+ * การ์ดสะสมของชุดหมากรุก: ตัวคิงของสองฝั่งยืนคู่กัน ฝ่ายดำตัวใหญ่อยู่หลังทางขวา ฝ่ายขาวตัวเล็กกว่าอยู่หน้าทางซ้าย
+ * (เจ้าของโปรเจกต์สั่ง 2026-11-28 ให้การ์ดใช้ตัวละครชุดเดียวกับตัวหมากภาพวาด เดิมเป็นตัวละครที่วาดในโค้ดซึ่งหน้าตาไม่เหมือนกัน)
+ * ชุดที่ไม่มีภาพวาด characterSvg จะคืนตัวละครที่วาดในโค้ดให้เอง
+ */
 export function FableCard({ set, className }: { set: BoardSet; className?: string }) {
   return (
     <CardShell set={set} name={set.name} className={className}>
-      {heroSvg(set, 'b', { className: 'fc-hero big', ink: CARD_INK })}
-      {heroSvg(set, 'w', { className: 'fc-hero small', ink: CARD_INK })}
-    </CardShell>
-  )
-}
-
-/** ภาพการ์ดที่วาดสำเร็จเป็นไฟล์ (web/public/cards) กับตำแหน่งริบบิ้นว่างในภาพ เป็น % ของความสูงการ์ด */
-interface CardArt {
-  src: string
-  /** ขอบบนและความสูงของแถบริบบิ้น ที่ชื่อจะวางทับ */
-  ribbon: [top: number, height: number]
-}
-
-/**
- * ภาพการ์ดของเกมที่มีไฟล์ภาพแล้ว (เจ้าของโปรเจกต์กำหนด 2026-11-28: ตัวละครที่วาดในโค้ดออกมาเป็นก้อน ๆ ไม่เหมือนภาพเป้าหมาย
- * จึงใช้ภาพที่ AI วาดเป็นไฟล์จริง) เกมที่ยังไม่มีไฟล์ใช้การ์ดที่วาดในโค้ดไปก่อน
- */
-const GAME_ART: Record<string, CardArt> = {
-  chess: { src: '/cards/game-chess.webp', ribbon: [83.6, 10.6] },
-  makruk: { src: '/cards/game-makruk.webp', ribbon: [84.2, 9.6] },
-  checkers: { src: '/cards/game-checkers.webp', ribbon: [83.8, 9.8] },
-}
-
-/** การ์ดจากไฟล์ภาพ: ทั้งใบเป็นภาพ (กรอบ ดาว และริบบิ้นว่างอยู่ในภาพ) ชื่อเป็นข้อความจริงวางทับบนริบบิ้น */
-function ArtCard({ art, name, className }: { art: CardArt; name: string; className?: string }) {
-  return (
-    <span className={`fable-card art${className ? ' ' + className : ''}`}>
-      <img className="fc-art" src={art.src} alt="" draggable={false} />
-      <span className="fc-name" style={{ top: `${art.ribbon[0]}%`, height: `${art.ribbon[1]}%` }}>
-        {name}
-      </span>
-    </span>
-  )
-}
-
-/** หน้าตาของการ์ดแต่ละเกม: ชุดที่ให้สีและตัวละคร กับตัวหมากที่เป็นสัญลักษณ์ของเกมนั้น */
-const GAME_CARDS: Record<string, { set: string; piece: Kind }> = {
-  chess: { set: 'sky', piece: 'N' },
-  makruk: { set: 'honey', piece: 'R' },
-  checkers: { set: 'mint', piece: 'H' },
-  neeb: { set: 'lavender', piece: 'O' },
-}
-
-/**
- * การ์ดของเกมในหน้าเลือกเกม หน้าตาเดียวกับการ์ดสะสมของชุด: ตัวละครตัวใหญ่กอดตัวหมากที่เป็นสัญลักษณ์ของเกม
- * (บอกว่าเป็นเกมอะไร) มีตัวละครอีกตัวยืนบนหัว แต่ละเกมมีสีของตัวเอง ชื่อเกมอยู่บนริบบิ้น
- */
-export function GameCard({ game, name }: { game: string; name: string }) {
-  const art = GAME_ART[game]
-  if (art) return <ArtCard art={art} name={name} className="game" />
-  const theme = GAME_CARDS[game] ?? GAME_CARDS.chess
-  const set = setById(theme.set)
-  return (
-    <CardShell set={set} name={name} className="game">
-      {heroSvg(set, 'b', { className: 'fc-hero big', ink: CARD_INK })}
-      {heroSvg(set, 'w', { className: 'fc-hero small', ink: CARD_INK })}
-      <PieceIcon kind={theme.piece} color="w" set={theme.set} className="fc-hero held" />
+      {characterSvg(set, 'b', 'K', { className: 'fc-hero duo back' })}
+      {characterSvg(set, 'w', 'K', { className: 'fc-hero duo front' })}
     </CardShell>
   )
 }
