@@ -4,7 +4,7 @@
 # ใช้: python finish.py <work_dir> <out_dir> <prefix> [ชนิดหมากที่จะเขียน เช่น KQRBNP]
 import sys, os
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 work, out_dir, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
 write = sys.argv[4] if len(sys.argv) > 4 else 'KQRBNP'
@@ -42,7 +42,17 @@ for k in kinds:
     b = np.asarray(base).astype(np.float32) / 255
     out_rgb = cream * (1 - f) + rgb * f
     out_a = np.maximum(b, f[..., 0])
-    full = Image.fromarray(np.dstack([out_rgb, out_a * 255]).clip(0, 255).astype(np.uint8), 'RGBA')
+    # สติกเกอร์จริงไม่มีรู: ช่องโปร่งใสที่ถูกล้อมไว้ทั้งหมด (ระหว่างหางกับตัว ในห่วงหูเหยือก) เติมด้วยสีขอบ
+    # ผู้ตรวจเห็นรูพวกนี้เป็น "เศษพื้นหลังที่ค้างอยู่" เพราะสีของกระดานโผล่ทะลุออกมา
+    solid = Image.fromarray(((out_a > 0.5) * 255).astype(np.uint8))
+    padded = Image.new('L', (solid.width + 2, solid.height + 2), 0)
+    padded.paste(solid, (1, 1))
+    ImageDraw.floodfill(padded, (0, 0), 128)
+    holes = np.asarray(padded)[1:-1, 1:-1] == 0
+    if holes.any():
+        grown = np.asarray(Image.fromarray((holes * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 127
+        out_a = np.where(grown, 1.0, out_a)
+    full =Image.fromarray(np.dstack([out_rgb, out_a * 255]).clip(0, 255).astype(np.uint8), 'RGBA')
     box = full.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox()
     piece = full.crop(box)
     pw, ph = max(1, round(piece.width * scale)), max(1, round(piece.height * scale))
