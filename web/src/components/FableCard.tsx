@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { characterSvg, setById, type BoardSet, type Kind } from '../lib/pieceSets'
-import { PieceIcon } from './PieceIcon'
+import { characterSvg, type BoardSet } from '../lib/pieceSets'
 
 /**
  * การ์ดสะสมของชุดหมากรุกหนึ่งชุด (เจ้าของโปรเจกต์กำหนด 2026-11-28 จากภาพอ้างอิง: ตัวละครน่ารักเส้นขอบหนาลงสีเรียบ
@@ -39,62 +38,6 @@ export function FableCard({ set, className }: { set: BoardSet; className?: strin
     <CardShell set={set} name={set.name} className={className}>
       {characterSvg(set, 'b', 'K', { className: 'fc-hero duo back' })}
       {characterSvg(set, 'w', 'K', { className: 'fc-hero duo front' })}
-    </CardShell>
-  )
-}
-
-/** ภาพการ์ดที่วาดสำเร็จเป็นไฟล์ (web/public/cards) กับตำแหน่งริบบิ้นว่างในภาพ เป็น % ของความสูงการ์ด */
-interface CardArt {
-  src: string
-  /** ขอบบนและความสูงของแถบริบบิ้น ที่ชื่อจะวางทับ */
-  ribbon: [top: number, height: number]
-}
-
-/**
- * ภาพการ์ดของเกมที่มีไฟล์ภาพแล้ว (เจ้าของโปรเจกต์กำหนด 2026-11-28: ตัวละครที่วาดในโค้ดออกมาเป็นก้อน ๆ ไม่เหมือนภาพเป้าหมาย
- * จึงใช้ภาพที่ AI วาดเป็นไฟล์จริง) เกมที่ยังไม่มีไฟล์ใช้การ์ดที่วาดในโค้ดไปก่อน
- */
-const GAME_ART: Record<string, CardArt> = {
-  chess: { src: '/cards/game-chess.webp', ribbon: [83.6, 10.6] },
-  makruk: { src: '/cards/game-makruk.webp', ribbon: [84.2, 9.6] },
-  checkers: { src: '/cards/game-checkers.webp', ribbon: [83.8, 9.8] },
-  neeb: { src: '/cards/game-neeb.webp', ribbon: [83.8, 9.8] },
-}
-
-/** การ์ดจากไฟล์ภาพ: ทั้งใบเป็นภาพ (กรอบ ดาว และริบบิ้นว่างอยู่ในภาพ) ชื่อเป็นข้อความจริงวางทับบนริบบิ้น */
-function ArtCard({ art, name, className }: { art: CardArt; name: string; className?: string }) {
-  return (
-    <span className={`fable-card art${className ? ' ' + className : ''}`}>
-      <img className="fc-art" src={art.src} alt="" draggable={false} />
-      <span className="fc-name" style={{ top: `${art.ribbon[0]}%`, height: `${art.ribbon[1]}%` }}>
-        {name}
-      </span>
-    </span>
-  )
-}
-
-/** การ์ดของเกมที่ยังไม่มีไฟล์ภาพ: ชุดที่ให้สีพื้นการ์ด กับตัวหมากที่เป็นสัญลักษณ์ของเกมนั้น */
-const GAME_CARDS: Record<string, { set: string; piece: Kind }> = {
-  chess: { set: 'sky', piece: 'N' },
-  makruk: { set: 'honey', piece: 'R' },
-  checkers: { set: 'mint', piece: 'H' },
-  neeb: { set: 'lavender', piece: 'O' },
-}
-
-/**
- * การ์ดของเกมในหน้าเลือกเกม หน้าตาเดียวกับการ์ดสะสมของชุด แต่ในการ์ดมีเฉพาะตัวหมากของเกมนั้น
- * (เจ้าของโปรเจกต์สั่ง 2026-11-28: หน้าเลือกเกมไม่ต้องมีตัวละครนิทาน ตัวละครเป็นเรื่องของชุดหมาก ไม่ใช่ของเกม)
- * แต่ละเกมมีสีของตัวเอง ชื่อเกมอยู่บนริบบิ้น
- */
-export function GameCard({ game, name }: { game: string; name: string }) {
-  const art = GAME_ART[game]
-  if (art) return <ArtCard art={art} name={name} className="game" />
-  const theme = GAME_CARDS[game] ?? GAME_CARDS.chess
-  const set = setById(theme.set)
-  return (
-    <CardShell set={set} name={name} className="game">
-      <PieceIcon kind={theme.piece} color="b" set={theme.set} className="fc-hero solo back" />
-      <PieceIcon kind={theme.piece} color="w" set={theme.set} className="fc-hero solo front" />
     </CardShell>
   )
 }
