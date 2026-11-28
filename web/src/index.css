@@ -6410,8 +6410,9 @@ a.cb-card:focus-visible {
 }
 
 .story-hero-piece {
-  width: 100%;
-  height: 100%;
+  width: 112%;
+  height: 112%;
+  margin: -7% -6% 0;
   overflow: visible;
   filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
 }
@@ -6719,7 +6720,10 @@ a.cb-card:focus-visible {
 
 /* ---------- ตัวละครนิทานแทนรูปโปรไฟล์ และในจุดต่าง ๆ ของระบบ ---------- */
 
-/* ผู้เล่นที่ไม่มีรูปโปรไฟล์: ตัวละครของฝั่งนั้นในวงกลม */
+/* ตัวละครในส่วนนี้คือภาพวาดตัวคิงของชุด (characterSvg): ตัวหมากยืนเต็มตัวชิดล่างของภาพ หัวกับมงกุฎอยู่ราวหนึ่งในสามจากบน
+   ในวงกลมเล็กจึงขยายภาพแล้วเลื่อนลงให้เห็นแค่หัวกับมงกุฎ */
+
+/* ผู้เล่นที่ไม่มีรูปโปรไฟล์: หน้าตัวคิงของฝั่งนั้นในวงกลม */
 .avatar-hero {
   display: inline-flex;
   align-items: center;
@@ -6729,13 +6733,13 @@ a.cb-card:focus-visible {
 }
 
 .avatar-hero-art {
-  width: 118%;
-  height: 118%;
+  width: 172%;
+  height: 172%;
   flex: none;
-  translate: 0 6%;
+  translate: 0 16%;
 }
 
-/* ห้องรอ: ตัวละครสองตัวของชุดที่เลือก ยืนซ้อนกันในวงกลม */
+/* ห้องรอ: หน้าตัวคิงสองฝั่งของชุดที่เลือก ฝ่ายดำอยู่หลังเยื้องขวาบน ฝ่ายขาวอยู่หน้าเยื้องซ้ายล่าง */
 .hero-duo {
   position: relative;
   display: block;
@@ -6749,20 +6753,20 @@ a.cb-card:focus-visible {
 }
 
 .hero-duo-back {
-  right: -10%;
-  top: -2%;
-  width: 72%;
-  height: 72%;
+  right: -27%;
+  top: -3%;
+  width: 100%;
+  height: 100%;
 }
 
 .hero-duo-front {
-  left: -8%;
-  bottom: -10%;
-  width: 88%;
-  height: 88%;
+  left: -27%;
+  top: 24%;
+  width: 112%;
+  height: 112%;
 }
 
-/* ปุ่มเลือกชุด: หน้าตัวละครฝ่ายขาวบนสีเข้มของชุด */
+/* ปุ่มเลือกชุด: หน้าตัวคิงฝ่ายขาวบนสีเข้มของชุด */
 .hero-swatch {
   display: inline-flex;
   align-items: center;
@@ -6771,17 +6775,18 @@ a.cb-card:focus-visible {
 }
 
 .hero-swatch-art {
-  width: 150%;
-  height: 150%;
+  width: 190%;
+  height: 190%;
   flex: none;
-  translate: 0 12%;
+  translate: 0 16%;
 }
 
 /* ป็อปอัปจบเกม: ตัวละครในซุ้มเหรียญ ชนะแล้วเด้ง แพ้แล้วก้มหน้าเล็กน้อย */
 .result-hero {
-  width: 92%;
+  width: 118%;
   height: auto;
-  margin-top: 14%;
+  flex: none;
+  margin-top: 4%;
   filter: drop-shadow(0 3px 2px rgba(20, 25, 70, 0.3));
 }
 

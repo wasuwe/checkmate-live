@@ -1,4 +1,4 @@
-import { heroSvg, sideSets, useSetPrefs } from '../lib/pieceSets'
+import { characterSvg, sideSets, useSetPrefs } from '../lib/pieceSets'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from '../components/ChatPanel'
 import { Emblem } from '../components/Emblem'
@@ -349,7 +349,7 @@ function Clocks({
         label={info ? playerName(info, color) + (mine ? ' (คุณ)' : '') : mine ? 'คุณ' : `ฝ่าย${colorName(color)}`}
         detail={info || mine ? `ฝ่าย${colorName(color)}` : 'ยังไม่มีผู้เล่น'}
         avatar={info ? (info.avatar ?? '') : undefined}
-        hero={heroSvg(sets[color], color, { className: 'avatar-hero-art' })}
+        hero={characterSvg(sets[color], color, 'K', { className: 'avatar-hero-art' })}
         ms={left[color]}
         untimed={untimed}
         running={running === color}
@@ -657,7 +657,7 @@ function GameOverDialog({
         <Emblem width={170} className="gold" />
         {/* ตัวละครนิทานของผู้ดู (ผู้ชมเห็นตัวละครของฝ่ายที่ชนะ) ยืนในซุ้มเหรียญ */}
         <div className="medal result-medal" style={{ background: medal.bg }} aria-hidden="true">
-          {heroSvg(sets[heroSide], heroSide, { className: `result-hero ${outcome}` })}
+          {characterSvg(sets[heroSide], heroSide, 'K', { className: `result-hero ${outcome}` })}
         </div>
         <h2 className="title starred" id="result-title">
           {headline}
