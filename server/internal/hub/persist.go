@@ -41,7 +41,10 @@ type RoomSnapshot struct {
 	Moves      []string          `json:"moves,omitempty"` // เช่น "e2e4", "e7e8q"
 	ClockWhite int64             `json:"clockWhiteMs"`
 	ClockBlack int64             `json:"clockBlackMs"`
-	StartedAt  time.Time         `json:"startedAt,omitzero"`
+	// PeriodsWhite/PeriodsBlack คือจำนวนช่วง byo-yomi ที่เหลือ (มีเฉพาะเวลาแบบ byo-yomi)
+	PeriodsWhite int       `json:"periodsWhite,omitempty"`
+	PeriodsBlack int       `json:"periodsBlack,omitempty"`
+	StartedAt    time.Time `json:"startedAt,omitzero"`
 }
 
 // GameRecord คือเกมที่จบแล้ว ตรงกับตาราง games
@@ -92,19 +95,21 @@ func decodeMove(s string) (game.Move, error) {
 func (r *Room) snapshot(now time.Time) RoomSnapshot {
 	moves := r.game.Moves()
 	snap := RoomSnapshot{
-		ID:          r.id,
-		Status:      r.status,
-		CreatedBy:   r.createdBy,
-		TimeControl: r.clock.tc.String(),
-		Variant:     string(r.game.Variant()),
-		Seats:       slices.Clone(r.seats),
-		Sets:        maps.Clone(r.sets),
-		White:       r.players[game.White],
-		Black:       r.players[game.Black],
-		Moves:       make([]string, len(moves)),
-		ClockWhite:  r.clock.left(game.White, now).Milliseconds(),
-		ClockBlack:  r.clock.left(game.Black, now).Milliseconds(),
-		StartedAt:   r.startedAt,
+		ID:           r.id,
+		Status:       r.status,
+		CreatedBy:    r.createdBy,
+		TimeControl:  r.clock.tc.String(),
+		Variant:      string(r.game.Variant()),
+		Seats:        slices.Clone(r.seats),
+		Sets:         maps.Clone(r.sets),
+		White:        r.players[game.White],
+		Black:        r.players[game.Black],
+		Moves:        make([]string, len(moves)),
+		ClockWhite:   r.clock.left(game.White, now).Milliseconds(),
+		ClockBlack:   r.clock.left(game.Black, now).Milliseconds(),
+		PeriodsWhite: r.clock.periodsLeft(game.White, now),
+		PeriodsBlack: r.clock.periodsLeft(game.Black, now),
+		StartedAt:    r.startedAt,
 	}
 	for i, m := range moves {
 		snap.Moves[i] = encodeMove(m)
@@ -220,7 +225,9 @@ func (h *Hub) roomFromSnapshot(snap RoomSnapshot) (*Room, error) {
 		if snap.White == "" || snap.Black == "" || snap.White == snap.Black || g.Over() {
 			return nil, fmt.Errorf("%w: playing room without a live game", ErrBadSnapshot)
 		}
-		if !tc.Unlimited && (snap.ClockWhite <= 0 || snap.ClockBlack <= 0) {
+		// byo-yomi: เวลาหลักเป็น 0 ได้ ยังมีช่วงเหลืออยู่
+		outOfTime := func(ms int64, periods int) bool { return ms <= 0 && (tc.Periods == 0 || periods <= 0) }
+		if !tc.Unlimited && (outOfTime(snap.ClockWhite, snap.PeriodsWhite) || outOfTime(snap.ClockBlack, snap.PeriodsBlack)) {
 			return nil, fmt.Errorf("%w: clock already expired", ErrBadSnapshot)
 		}
 		room.status = StatusPlaying
@@ -229,9 +236,15 @@ func (h *Hub) roomFromSnapshot(snap RoomSnapshot) (*Room, error) {
 		room.startedAt = snap.StartedAt
 		room.clock.remaining[game.White] = time.Duration(snap.ClockWhite) * time.Millisecond
 		room.clock.remaining[game.Black] = time.Duration(snap.ClockBlack) * time.Millisecond
+		if tc.Periods > 0 {
+			room.clock.periods[game.White] = min(snap.PeriodsWhite, tc.Periods)
+			room.clock.periods[game.Black] = min(snap.PeriodsBlack, tc.Periods)
+		}
 		// โกะที่อยู่ในช่วงนับ: นาฬิกาหยุดอยู่ (หมากที่เลือกว่าตายไม่ได้บันทึกไว้ ต้องเลือกใหม่)
 		if sc, ok := g.(game.Scorer); !ok || !sc.Scoring() {
 			room.clock.start(g.Turn(), now)
+		} else {
+			room.scoringUntil = now.Add(h.cfg.ScoringLimit)
 		}
 		// ยังไม่มีใครเชื่อมต่อ: ทั้งสองฝั่งเริ่มนับเวลาผ่อนผันพร้อมกัน
 		room.abandonAt[game.White] = now.Add(h.cfg.AbandonGrace)

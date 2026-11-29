@@ -86,6 +86,8 @@ type Room struct {
 	// abandonAt คือเส้นตายของผู้เล่นที่หลุดระหว่างเกม ถ้าไม่กลับมาทันจะแพ้ด้วยเหตุ abandon
 	abandonAt map[game.Color]time.Time
 	clock     *clock
+	// scoringUntil คือเส้นตายของช่วงนับของโกะ (zero = ไม่ได้อยู่ในช่วงนับ) ครบแล้วนับตามหมากที่เลือกไว้ตอนนั้น
+	scoringUntil time.Time
 
 	chat         []chatEntry
 	chatSeq      int
@@ -202,7 +204,11 @@ func (r *Room) nextDeadline() (time.Time, bool) {
 		return r.startAt, true
 	}
 	// ระหว่างเล่น: ตื่นเมื่อมีคนหมดเวลา หรือผู้เล่นที่หลุดครบเวลาผ่อนผัน แล้วแต่อย่างไหนถึงก่อน
+	// ช่วงนับของโกะ: นาฬิกาหยุด เส้นตายของช่วงนับใช้แทนเวลาที่หมดของนาฬิกา
 	flag, flagging := r.clock.flagAt()
+	if !r.scoringUntil.IsZero() {
+		flag, flagging = r.scoringUntil, true
+	}
 	if color, ok := r.firstAbandon(); ok {
 		if at := r.abandonAt[color]; !flagging || at.Before(flag) {
 			return at, true
@@ -248,6 +254,9 @@ func (r *Room) onTimer(now time.Time) bool {
 		return false
 	}
 	if r.flagIfOutOfTime(now) {
+		return false
+	}
+	if r.countIfScoringOver(now) {
 		return false
 	}
 	// ถ้าหลุดทั้งคู่ คนที่หลุดก่อนเป็นฝ่ายแพ้
@@ -463,9 +472,10 @@ func (r *Room) handleMove(c *Client, ply int, m game.Move) {
 	if r.game.Over() || r.game.Turn() != mover {
 		r.clock.press(now)
 	}
-	// โกะผ่านติดกันสองตา: เข้าช่วงนับ นาฬิกาหยุดระหว่างเลือกหมากตาย
+	// โกะผ่านติดกันสองตา: เข้าช่วงนับ นาฬิกาหยุดระหว่างเลือกหมากตาย และเริ่มนับเวลาของช่วงนับ
 	if sc, ok := r.game.(game.Scorer); ok && sc.Scoring() {
 		r.clock.stop(now)
+		r.scoringUntil = now.Add(r.cfg.ScoringLimit)
 	}
 
 	if r.game.Over() {
@@ -490,16 +500,22 @@ func (r *Room) handleScore(c *Client, action, at string) {
 		return
 	}
 	var err error
+	now := time.Now()
 	switch action {
 	case scoreMark:
 		err = sc.ToggleDead(at)
+		if err == nil {
+			// การเลือกเปลี่ยน: อีกฝ่ายต้องมีเวลาดูและแก้ เวลาของช่วงนับจึงเริ่มใหม่
+			r.scoringUntil = now.Add(r.cfg.ScoringLimit)
+		}
 	case scoreAccept:
 		err = sc.Accept(color)
 	case scoreResume:
 		// บันทึกเป็นตาเดินเพื่อให้กู้ห้องคืนได้ ฝ่ายตรงข้ามของผู้ขอได้วางก่อน นาฬิกาเดินต่อที่ฝ่ายนั้น
 		err = r.game.Move(game.Move{From: game.GoResume, To: string(color)})
 		if err == nil {
-			r.clock.start(r.game.Turn(), time.Now())
+			r.clock.start(r.game.Turn(), now)
+			r.scoringUntil = time.Time{}
 		}
 	}
 	if err != nil {
@@ -514,9 +530,23 @@ func (r *Room) handleScore(c *Client, action, at string) {
 	r.broadcastState()
 }
 
+// countIfScoringOver นับโกะตามหมากที่เลือกไว้เมื่อช่วงนับหมดเวลา (ถือว่าทั้งสองฝ่ายยอมรับการเลือกตอนนั้น)
+// คืน true ถ้าเกมจบด้วยเหตุนี้
+func (r *Room) countIfScoringOver(now time.Time) bool {
+	sc, ok := r.game.(game.Scorer)
+	if !ok || r.scoringUntil.IsZero() || now.Before(r.scoringUntil) || !sc.Scoring() {
+		return false
+	}
+	_ = sc.Accept(game.White)
+	_ = sc.Accept(game.Black)
+	r.finish()
+	return true
+}
+
 // finish ปิดเกมและแจ้งผลทั้งห้อง เรียกหลังจาก r.game จบแล้วเท่านั้น
 func (r *Room) finish() {
 	now := time.Now()
+	r.scoringUntil = time.Time{}
 	r.status = StatusFinished
 	r.closeAt = now.Add(r.cfg.FinishedTTL)
 	r.clock.stop(now)
@@ -708,12 +738,7 @@ func (r *Room) broadcastState() {
 		Turn:        r.game.Turn(),
 		Ply:         r.game.Ply(),
 		TimeControl: r.clock.tc.String(),
-		Clock: clockInfo{
-			White:   r.clock.left(game.White, now).Milliseconds(),
-			Black:   r.clock.left(game.Black, now).Milliseconds(),
-			Running: r.clock.running,
-			Delay:   r.clock.delay(now).Milliseconds(),
-		},
+		Clock:       r.clockInfo(now),
 	}
 	if lm := r.game.LastMove(); lm != nil {
 		base.LastMove = &moveInfo{From: lm.From, To: lm.To}
@@ -756,6 +781,9 @@ func (r *Room) broadcastState() {
 		base.Forced = r.game.Forced()
 		if sc, ok := r.game.(game.Scorer); ok {
 			base.Scoring = sc.ScoringState()
+			if base.Scoring != nil && !r.scoringUntil.IsZero() {
+				base.ScoringLeft = max(1, r.scoringUntil.Sub(now).Milliseconds())
+			}
 		}
 	}
 
@@ -843,4 +871,23 @@ func (r *Room) youInfo(userID string) youInfo {
 		return youInfo{Role: rolePlayer}
 	}
 	return youInfo{Role: roleSpectator}
+}
+
+// clockInfo คือนาฬิกาที่ส่งให้หน้าเว็บ แบบ byo-yomi ส่งเวลาของช่วงที่กำลังใช้ และจำนวนช่วงที่เหลือ
+func (r *Room) clockInfo(now time.Time) clockInfo {
+	info := clockInfo{Running: r.clock.running, Delay: r.clock.delay(now).Milliseconds()}
+	if r.clock.tc.Periods == 0 {
+		info.White = r.clock.left(game.White, now).Milliseconds()
+		info.Black = r.clock.left(game.Black, now).Milliseconds()
+		return info
+	}
+	wLeft, wPeriods, wIn := r.clock.phase(game.White, now)
+	bLeft, bPeriods, bIn := r.clock.phase(game.Black, now)
+	info.White, info.Black = wLeft.Milliseconds(), bLeft.Milliseconds()
+	info.Byo = &byoInfo{
+		Period: r.clock.tc.Byoyomi.Milliseconds(),
+		White:  byoSide{Periods: wPeriods, In: wIn},
+		Black:  byoSide{Periods: bPeriods, In: bIn},
+	}
+	return info
 }

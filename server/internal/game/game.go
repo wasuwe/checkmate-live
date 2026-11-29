@@ -142,8 +142,39 @@ func (g *Game) forfeit(c Color, reason string) {
 	if c == Black {
 		loser = chess.Black
 	}
+	// กติกาสากล (FIDE ข้อ 6.9): หมดเวลาแต่ฝ่ายตรงข้ามไม่มีทางรุกจนได้เลย ผลคือเสมอ ไม่ใช่แพ้
+	// (เจ้าของโปรเจกต์สั่ง 2026-11-29 ให้ปรับกฎเวลาให้ตรงกติกามาตรฐาน)
+	if reason == ReasonTimeout && !g.canMate(loser.Other()) {
+		_ = g.g.Draw(chess.DrawOffer) // DrawOffer เป็นวิธีเดียวที่ไลบรารียอมให้จบเสมอได้ทุกเมื่อ เหตุผลจริงอยู่ใน g.reason
+		g.reason = reason
+		return
+	}
 	g.g.Resign(loser)
 	g.reason = reason
+}
+
+// canMate บอกว่าฝ่าย side ยังมีหมากพอจะรุกจนได้หรือไม่ ใช้ตัดสินตอนอีกฝ่ายหมดเวลา
+// รุกจนไม่ได้เมื่อเหลือคิงตัวเดียว หรือคิงกับม้าหรือบิชอปตัวเดียวโดยที่อีกฝ่ายเหลือคิงตัวเดียว
+// (แบบเดียวกับที่เว็บหมากรุกทั่วไปใช้ ตำแหน่งที่หายากมากซึ่งรุกจนได้ด้วยความร่วมมือของอีกฝ่ายถือว่ารุกจนได้)
+func (g *Game) canMate(side chess.Color) bool {
+	var own, other []chess.PieceType
+	for _, p := range g.g.Position().Board().SquareMap() {
+		if p.Type() == chess.King {
+			continue
+		}
+		if p.Color() == side {
+			own = append(own, p.Type())
+		} else {
+			other = append(other, p.Type())
+		}
+	}
+	switch {
+	case len(own) == 0:
+		return false
+	case len(own) == 1 && (own[0] == chess.Knight || own[0] == chess.Bishop) && len(other) == 0:
+		return false
+	}
+	return true
 }
 
 // Over บอกว่าเกมจบแล้วหรือยัง
