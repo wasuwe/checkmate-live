@@ -344,7 +344,8 @@ func (r *Room) start(a, b string) {
 	r.startAt = time.Time{}
 	r.status = StatusPlaying
 	r.startedAt = time.Now()
-	r.clock.start(game.White, r.startedAt.Add(r.cfg.StartDelay))
+	// ฝ่ายที่เดินก่อนมาจากกติกาของเกม (โกะให้ฝ่ายดำวางก่อน เกมอื่นฝ่ายขาวเดินก่อน)
+	r.clock.start(r.game.Turn(), r.startedAt.Add(r.cfg.StartDelay))
 }
 
 func (r *Room) handleLeave(c *Client) {

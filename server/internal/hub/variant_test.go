@@ -188,3 +188,90 @@ func TestRoomCodesAreUniqueAmongOpenRooms(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+func TestGoRoomBlackPlaysFirstAndScores(t *testing.T) {
+	st := &fakeStore{}
+	h := newTestHub(t, Config{Store: st})
+	id, err := h.CreateGameRoom(game.VariantGo, TimeControl{}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := h.room(id)
+	alice, bob := newFakeClient(t, "alice"), newFakeClient(t, "bob")
+	alice.join(r)
+	bob.join(r)
+	// CoinFlip ของ test ให้ alice เป็นฝ่ายขาว โกะให้ฝ่ายดำ (bob) วางก่อน และนาฬิกาเดินที่ฝ่ายดำ
+	start := alice.untilState("playing", isStatus(StatusPlaying))
+	if start.Game != game.VariantGo || start.Turn != game.Black || start.Clock.Running != game.Black {
+		t.Fatalf("start: game=%q turn=%q clock=%q", start.Game, start.Turn, start.Clock.Running)
+	}
+	if len(start.Legal["place"]) != 81 || start.FEN != "9/9/9/9/9/9/9/9/9 b 0 0" {
+		t.Fatalf("start legal=%d fen=%q", len(start.Legal["place"]), start.FEN)
+	}
+
+	play := func(f *fakeClient, ply int, at string) {
+		r.post(event{kind: evMove, client: f.Client, ply: ply, move: game.Move{From: at, To: at}})
+	}
+	play(alice, 0, "e5")
+	alice.expectError(errCodeNotYourTurn)
+	play(bob, 0, "e5")
+	after := alice.untilState("ply 1", atPly(1))
+	if after.LastMove == nil || after.LastMove.From != "e5" || after.LastMove.To != "e5" || after.Clock.Running != game.White {
+		t.Fatalf("after e5: last=%+v clock=%q", after.LastMove, after.Clock.Running)
+	}
+	play(alice, 1, "e5")
+	alice.expectError(errCodeIllegalMove) // มีหมากอยู่แล้ว
+
+	// บันทึกห้องเก็บจุดเดียวต่อตา และการผ่านเป็น "pass" กู้ห้องคืนได้
+	play(alice, 1, game.GoPass)
+	bob.untilState("ply 2", atPly(2))
+	snap := st.lastRoom(t)
+	if snap.Variant != "go" || strings.Join(snap.Moves, " ") != "e5 pass" {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+	restored, err := newTestHub(t, Config{}).roomFromSnapshot(snap)
+	if err != nil || restored.game.FEN() != r.game.FEN() {
+		t.Fatalf("restored: %v", err)
+	}
+
+	// ผ่านติดกันสองตา เกมจบด้วยการนับ ดำมีหมากเม็ดเดียวครองทั้งกระดาน 81 แต้ม ชนะขาวที่มีแต่โคมิ
+	play(bob, 2, game.GoPass)
+	end := alice.untilState("finished", isStatus(StatusFinished))
+	if end.Result != "0-1" || end.Reason != game.ReasonScore {
+		t.Fatalf("end = %s %s", end.Result, end.Reason)
+	}
+	if g := st.games[0]; g.Variant != "go" || g.Reason != "score" || !strings.Contains(g.PGN, ";B[ee];W[];B[])") {
+		t.Fatalf("game record = %+v", g)
+	}
+}
+
+func TestGoMovesPassTheProtocol(t *testing.T) {
+	for _, raw := range []string{
+		`{"type":"move","ply":0,"from":"i9","to":"i9"}`,
+		`{"type":"move","ply":3,"from":"pass","to":"pass"}`,
+	} {
+		if _, err := decodeInbound([]byte(raw)); err != nil {
+			t.Fatalf("%s rejected: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{
+		`{"type":"move","ply":0,"from":"j1","to":"j1"}`,
+		`{"type":"move","ply":0,"from":"a10","to":"a10"}`,
+		`{"type":"move","ply":0,"from":"PASS","to":"PASS"}`,
+	} {
+		if _, err := decodeInbound([]byte(raw)); err == nil {
+			t.Fatalf("%s accepted", raw)
+		}
+	}
+	for _, s := range []string{"e5", "pass", "e2e4", "e7e8q"} {
+		m, err := decodeMove(s)
+		if err != nil || encodeMove(m) != s {
+			t.Fatalf("%s round trip = %+v %v", s, m, err)
+		}
+	}
+	for _, s := range []string{"", "j5", "pas", "passs", "e2e"} {
+		if _, err := decodeMove(s); err == nil {
+			t.Fatalf("%q decoded", s)
+		}
+	}
+}

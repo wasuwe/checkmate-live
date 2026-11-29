@@ -364,7 +364,8 @@ func TestMoveEncoding(t *testing.T) {
 			t.Errorf("%q: round trip gave %q, %v", s, encodeMove(m), err)
 		}
 	}
-	for _, s := range []string{"", "e2", "e2e4qq", "e2e9", "e7e8k", "E2E4"} {
+	// "e2" และ "e2e9" เป็นรูปแบบที่ใช้ได้แล้ว (จุดของโกะ กระดาน 9×9) กติกาของหมากรุกปฏิเสธเอง
+	for _, s := range []string{"", "e", "e2e4qq", "e2e0", "e2j4", "e7e8k", "E2E4"} {
 		if _, err := decodeMove(s); err == nil {
 			t.Errorf("%q: accepted", s)
 		}
