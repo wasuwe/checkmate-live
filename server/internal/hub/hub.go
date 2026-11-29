@@ -31,6 +31,9 @@ type Config struct {
 	FinishedTTL time.Duration
 	// AbandonGrace คือเวลาที่ผู้เล่นซึ่งหลุดระหว่างเกมกลับเข้ามาได้ก่อนถูกปรับแพ้
 	AbandonGrace time.Duration
+	// ScoringLimit คือเวลาของช่วงนับของโกะ (ค่าเริ่มต้น 2 นาที) นับใหม่ทุกครั้งที่การเลือกหมากตายเปลี่ยน
+	// ครบแล้วนับตามหมากที่เลือกไว้ตอนนั้น (เจ้าของโปรเจกต์สั่ง 2026-11-29 กันฝ่ายที่ไม่ยอมยืนยันและไม่เล่นต่อ)
+	ScoringLimit time.Duration
 	// StartDelay คือเวลาตั้งแต่เกมเริ่มจนนาฬิกาของฝ่ายที่เดินก่อนเริ่มนับ
 	// ให้หน้าเว็บเล่นภาพโยนเหรียญหาคนเริ่มก่อนโดยไม่กินเวลาของใคร (0 = นับทันที)
 	StartDelay time.Duration
@@ -77,6 +80,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.AbandonGrace == 0 {
 		c.AbandonGrace = 60 * time.Second
+	}
+	if c.ScoringLimit == 0 {
+		c.ScoringLimit = 2 * time.Minute
 	}
 	if c.ClientIP == nil {
 		c.ClientIP = func(r *http.Request) string { return ratelimit.ClientIP(r, "") }

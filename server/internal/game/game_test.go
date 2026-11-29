@@ -245,3 +245,34 @@ func TestPGNContainsMoves(t *testing.T) {
 		t.Fatalf("pgn = %q", pgn)
 	}
 }
+
+// กติกาสากล: หมดเวลาแต่อีกฝ่ายรุกจนไม่ได้ เสมอ
+func TestTimeoutAgainstInsufficientMaterialIsADraw(t *testing.T) {
+	cases := []struct {
+		fen, flagged, result string
+	}{
+		{"4k3/8/8/8/8/8/8/R3K3 b - - 0 1", "b", "1-0"},       // ขาวมีเรือ รุกจนได้ ขาวชนะ
+		{"4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "w", "1/2-1/2"},   // ดำเหลือคิงตัวเดียว เสมอ
+		{"4k3/8/8/8/8/8/8/2B1K2Q w - - 0 1", "w", "1/2-1/2"}, // ดำเหลือคิงตัวเดียว ขาวมีหมากมากแค่ไหนก็ไม่สำคัญ เสมอ
+		{"4k2q/8/8/8/8/8/8/2B1K3 b - - 0 1", "b", "1-0"},     // ขาวมีบิชอปตัวเดียวแต่ดำยังมีหมาก (รุกจนได้ในบางตำแหน่ง) ขาวชนะ
+		{"4k3/4p3/8/8/8/8/8/1N2K3 b - - 0 1", "b", "1-0"},    // ม้ากับเบี้ยดำ (รุกจนได้ในบางตำแหน่ง) ขาวชนะ
+		{"4k3/8/8/8/8/8/8/1NN1K3 b - - 0 1", "b", "1-0"},     // ม้าสองตัว ถือว่ารุกจนได้
+		{"4k3/8/8/8/8/8/4P3/4K3 b - - 0 1", "b", "1-0"},      // เบี้ยตัวเดียวยังเลื่อนขั้นได้
+	}
+	for _, c := range cases {
+		g, err := NewFromFEN(c.fen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.Forfeit(Color(c.flagged), ReasonTimeout)
+		if res, reason := g.Result(); res != c.result || reason != ReasonTimeout {
+			t.Errorf("%s flagged %s: %s %s, want %s", c.fen, c.flagged, res, reason, c.result)
+		}
+	}
+	// ยอมแพ้และหลุดจากเกมไม่ดูหมากที่เหลือ: แพ้เสมอ
+	g, _ := NewFromFEN("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+	g.Resign(White)
+	if res, _ := g.Result(); res != "0-1" {
+		t.Errorf("resign against a bare king = %s", res)
+	}
+}
