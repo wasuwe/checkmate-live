@@ -47,7 +47,8 @@ type inbound struct {
 var (
 	errBadMessage = errors.New("bad message")
 
-	squareRe = regexp.MustCompile(`^[a-h][1-8]$`)
+	// ช่องของกระดาน 8×8 หรือจุดบนกระดานโกะ 9×9 (a1–i9) หรือ "pass" (ผ่านของโกะ) กติกาของแต่ละเกมตรวจอีกชั้นว่าใช้ได้ไหม
+	squareRe = regexp.MustCompile(`^(?:[a-i][1-9]|pass)$`)
 	promoRe  = regexp.MustCompile(`^[qrbn]?$`)
 	// รหัสชุดหมากรุกที่ผู้เล่นเลือก หน้าเว็บเป็นผู้รู้ว่ารหัสไหนคือชุดอะไร (รหัสที่ไม่รู้จักใช้ชุดของผู้ดูแทน)
 	setIDRe = regexp.MustCompile(`^[a-z0-9-]{1,24}$`)
@@ -276,7 +277,7 @@ type stateMsg struct {
 	Type   string `json:"type"` // "state"
 	Room   string `json:"room"`
 	Status Status `json:"status"`
-	// Game คือชนิดของเกม ("chess", "makruk", "checkers", "neeb")
+	// Game คือชนิดของเกม ("chess", "makruk", "checkers", "neeb", "go")
 	Game     game.Variant               `json:"game"`
 	FEN      string                     `json:"fen"`
 	Turn     game.Color                 `json:"turn"`

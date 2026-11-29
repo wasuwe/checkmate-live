@@ -288,12 +288,12 @@ func TestMakrukForfeitAndReplay(t *testing.T) {
 }
 
 func TestParseVariant(t *testing.T) {
-	for in, want := range map[string]Variant{"": VariantChess, "chess": VariantChess, "makruk": VariantMakruk, "checkers": VariantCheckers, "neeb": VariantNeeb} {
+	for in, want := range map[string]Variant{"": VariantChess, "chess": VariantChess, "makruk": VariantMakruk, "checkers": VariantCheckers, "neeb": VariantNeeb, "go": VariantGo} {
 		if got, ok := ParseVariant(in); !ok || got != want {
 			t.Errorf("ParseVariant(%q) = %q, %v", in, got, ok)
 		}
 	}
-	if _, ok := ParseVariant("go"); ok {
+	if _, ok := ParseVariant("shogi"); ok {
 		t.Error("ParseVariant accepted an unknown game")
 	}
 }

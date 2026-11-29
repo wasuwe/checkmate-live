@@ -58,9 +58,22 @@ type GameRecord struct {
 	EndedAt     time.Time
 }
 
-func encodeMove(m game.Move) string { return m.From + m.To + m.Promo }
+// encodeMove เก็บตาเดินเป็นข้อความสั้น เช่น "e2e4", "e7e8q" ส่วนโกะที่ต้นทางกับปลายทางเป็นจุดเดียวกัน
+// เก็บจุดเดียว เช่น "e5" และการผ่านเก็บเป็น "pass"
+func encodeMove(m game.Move) string {
+	if m.From == m.To && m.Promo == "" {
+		return m.From
+	}
+	return m.From + m.To + m.Promo
+}
 
 func decodeMove(s string) (game.Move, error) {
+	if s == game.GoPass || len(s) == 2 {
+		if !squareRe.MatchString(s) {
+			return game.Move{}, fmt.Errorf("bad move %q", s)
+		}
+		return game.Move{From: s, To: s}, nil
+	}
 	if len(s) != 4 && len(s) != 5 {
 		return game.Move{}, fmt.Errorf("bad move %q", s)
 	}

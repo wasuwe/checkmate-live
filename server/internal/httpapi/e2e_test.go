@@ -590,7 +590,7 @@ func TestMakrukGameOverWebSocket(t *testing.T) {
 	_, whiteToken := s.newGuest()
 	_, blackToken := s.newGuest()
 
-	if status, body := s.postBody("/api/rooms", whiteToken, `{"game":"go"}`); status != http.StatusBadRequest || body["error"] != "bad_game" {
+	if status, body := s.postBody("/api/rooms", whiteToken, `{"game":"shogi"}`); status != http.StatusBadRequest || body["error"] != "bad_game" {
 		t.Fatalf("unknown game: %d %v", status, body)
 	}
 	status, body := s.postBody("/api/rooms", whiteToken, `{"game":"makruk","timeControl":"5+3"}`)
