@@ -216,18 +216,19 @@ export function pieceSvg(
   const art = styleId === FABLE_STYLE && ART_PIECES[set.id]?.includes(color) ? artPiece(set.id, color, base) : undefined
   const fable = !art && styleId === FABLE_STYLE ? fablePiece(set.id, base, paint) : undefined
   const body = art ?? fable ?? drawPiece(styleId, base, paint)
-  // ป้ายบอกชนิดหมากที่มุม: ใช้เฉพาะเมื่อรูปทรงไม่ได้บอกชนิดเอง คือตัวละครนิทานที่ไม่ใช่เบี้ย และรูปที่ทีมงานอัปโหลด
-  const needsBadge = art ? false : fable ? base !== 'P' : styleId.startsWith('u-')
+  // ป้ายกลมบอกชนิดหมากที่มุมบนขวาของช่อง: ใช้เมื่อรูปทรงไม่ได้บอกชนิดเอง คือตัวหมากภาพวาดทุกชนิด (เจ้าของโปรเจกต์สั่ง 2026-11-29
+  // ให้ตอนเล่นมีไอคอนกลมบอกว่าเป็นตำแหน่งอะไร) ตัวละครนิทานที่ไม่ใช่เบี้ย และรูปที่ทีมงานอัปโหลด ตัวหมากคลาสสิกบอกชนิดด้วยรูปทรงเองจึงไม่มีป้าย
+  const needsBadge = art ? true : fable ? base !== 'P' : styleId.startsWith('u-')
   return (
     <svg key={opts.key} viewBox="0 0 45 45" className={opts.className ?? 'piece'} style={opts.style}>
       {FLIPPED[kind] ? cloneElement(body, { transform: 'rotate(180 22.5 22.5)' }) : body}
       {opts.badge !== false && needsBadge && (
         <>
-          {/* ป้ายชนิดหมาก: วงกลมสีกระดาษงาช้าง ขอบทอง */}
-          <circle cx="7.2" cy="7.2" r="5.6" fill="#FBF8F1" stroke="#B08A45" strokeWidth="0.9" />
+          {/* ป้ายชนิดหมาก: วงกลมสีกระดาษงาช้าง ขอบทอง ที่มุมบนขวา (มุมบนซ้ายมีเลขแถวของกระดาน มุมล่างขวามีตัวอักษรคอลัมน์) */}
+          <circle cx="38.6" cy="6.4" r="5.4" fill="#FBF8F1" stroke="#B08A45" strokeWidth="0.9" />
           <text
-            x="7.2"
-            y="7.7"
+            x="38.6"
+            y="6.9"
             textAnchor="middle"
             dominantBaseline="middle"
             fontSize="7.6"
