@@ -87,15 +87,21 @@ describe('board sets', () => {
     expect(piecesFor(SETS[0], { landOn: 'e4', landKey: 8 }).wP({ square: 'e4' }).key).toBe('land-8')
   })
 
-  test('pieces that show their kind by shape carry no badge', () => {
+  test('illustrated pieces carry a kind badge, classic pieces do not', () => {
     // ตัวหมากคลาสสิกบอกชนิดด้วยรูปทรงเอง จึงไม่มีป้าย
     const fable = { K: 'fable', Q: 'fable', R: 'fable', B: 'fable', N: 'fable', P: 'fable' }
     expect(piecesFor(SETS[0]).wK().props.children[1]).toBe(false)
-    // ตัวละครนิทานของทุกชุดเป็นไฟล์ภาพวาด ตัวละครแต่งเป็นหมากแต่ละชนิดเอง (สวมมงกุฎ อยู่ในหอคอย) จึงไม่มีป้ายเช่นกัน
+    // ตัวหมากภาพวาดของทุกชุดมีป้ายกลมบอกชนิดที่มุมบนขวา ทุกชนิดรวมเบี้ย
     for (const set of SETS) {
-      expect(piecesFor(set, { styles: fable }).wK().props.children[1]).toBeFalsy()
-      expect(piecesFor(set, { styles: fable }).wK().props.children[0].type).toBe('image')
+      for (const kind of ['K', 'Q', 'R', 'B', 'N', 'P'] as const) {
+        const piece = piecesFor(set, { styles: fable })[`b${kind}`]()
+        expect(piece.props.children[0].type).toBe('image')
+        expect(piece.props.children[1]).toBeTruthy()
+      }
     }
+    const badge = piecesFor(SETS[0], { styles: fable }).wK().props.children[1].props.children[0]
+    expect(Number(badge.props.cx)).toBeGreaterThan(30) // มุมขวา
+    // ที่ที่ขอไม่ให้มีป้าย (ป๊อปอัปเลื่อนขั้น หน้ากฎ) ไม่มี
     expect(piecesFor(SETS[0], { styles: fable, badge: false }).wK().props.children[1]).toBeFalsy()
   })
 
