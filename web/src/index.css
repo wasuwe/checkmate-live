@@ -2028,6 +2028,18 @@ body:has(.home)::before {
   cursor: pointer;
 }
 
+/* ช่วงนับ: หมากที่ถูกเลือกว่าตาย จางลงและมีกากบาทสีแดง */
+.go-stone.dead {
+  opacity: 0.45;
+}
+
+.go-dead-mark {
+  fill: none;
+  stroke: #d9473b;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
 .go-territory {
   stroke: #2b2a33;
   stroke-width: 0.3;
@@ -3792,8 +3804,18 @@ html:has(.game.stack) {
   flex-wrap: nowrap;
 }
 
+/* ช่วงนับของโกะมีปุ่มเพิ่มสองปุ่ม (เล่นต่อ ยืนยันผล) แถบห้องจึงขึ้นบรรทัดใหม่ได้ ไม่บีบป้ายรหัสห้อง */
+.board-col .room-bar:has(.score-btn) {
+  flex-wrap: wrap;
+}
+
 .room-details {
   position: relative;
+  flex: none;
+}
+
+.room-details .room-code {
+  white-space: nowrap;
 }
 
 .room-bar .btn,

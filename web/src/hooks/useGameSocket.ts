@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { socketUrl } from '../lib/api'
 import { GameSocket, type Snapshot } from '../lib/gameSocket'
-import type { Promo } from '../lib/protocol'
+import type { Promo, ScoreAction } from '../lib/protocol'
 import { getToken } from '../lib/session'
 
 const INITIAL: Snapshot = {
@@ -20,6 +20,8 @@ const INITIAL: Snapshot = {
 export interface GameConnection extends Snapshot {
   sendMove: (from: string, to: string, promo: Promo) => boolean
   sendResign: () => boolean
+  /** ช่วงนับของโกะ */
+  sendScore: (action: ScoreAction, at?: string) => boolean
   sendChat: (text: string) => boolean
   sendReport: (id: number) => boolean
   sendReady: (ready: boolean) => boolean
@@ -77,6 +79,7 @@ export function useGameSocket(roomId: string): GameConnection {
     ...snapshot,
     sendMove: (from, to, promo) => socketRef.current?.sendMove(from, to, promo) ?? false,
     sendResign: () => socketRef.current?.sendResign() ?? false,
+    sendScore: (action, at) => socketRef.current?.sendScore(action, at) ?? false,
     sendChat: (text) => socketRef.current?.sendChat(text) ?? false,
     sendReport: (id) => socketRef.current?.sendReport(id) ?? false,
     sendReady: (ready) => socketRef.current?.sendReady(ready) ?? false,

@@ -8,7 +8,7 @@ import { CurtainScreen } from '../components/CurtainScreen'
 import { Lobby } from '../components/Lobby'
 import { GameBoard } from '../components/GameBoard'
 import { GoBoard } from '../components/GoBoard'
-import { PassButton } from '../components/PassButton'
+import { PassButton, ScoringButtons } from '../components/PassButton'
 import { ResignButton } from '../components/ResignButton'
 import { Stands } from '../components/Stands'
 import { useChatPopup, type ChatPopup } from '../hooks/useChatPopup'
@@ -194,9 +194,14 @@ export function RoomPage({ roomId, navigate }: Props) {
               </p>
             </div>
 
-            {state.status === 'playing' && state.you.role === 'player' && gameId === 'go' && (
-              <PassButton state={state} online={online} sendMove={game.sendMove} />
-            )}
+            {state.status === 'playing' &&
+              state.you.role === 'player' &&
+              gameId === 'go' &&
+              (state.scoring ? (
+                <ScoringButtons state={state} online={online} sendScore={game.sendScore} />
+              ) : (
+                <PassButton state={state} online={online} sendMove={game.sendMove} />
+              ))}
             {state.status === 'playing' && state.you.role === 'player' && (
               <ResignButton disabled={!online} onResign={game.sendResign} />
             )}
@@ -251,7 +256,15 @@ export function RoomPage({ roomId, navigate }: Props) {
             )}
             {/* key ตามลำดับเกม: เล่นต่อแล้วกระดานเริ่มใหม่หมด ไม่มีค่าค้างจากเกมก่อน */}
             {gameId === 'go' ? (
-              <GoBoard key={state.round ?? 0} state={state} online={online} errorSeq={game.errorSeq} session={game.session} sendMove={game.sendMove} />
+              <GoBoard
+                key={state.round ?? 0}
+                state={state}
+                online={online}
+                errorSeq={game.errorSeq}
+                session={game.session}
+                sendMove={game.sendMove}
+                sendScore={game.sendScore}
+              />
             ) : (
               <GameBoard key={state.round ?? 0} state={state} online={online} errorSeq={game.errorSeq} session={game.session} sendMove={game.sendMove} />
             )}

@@ -234,13 +234,49 @@ func TestGoRoomBlackPlaysFirstAndScores(t *testing.T) {
 		t.Fatalf("restored: %v", err)
 	}
 
-	// ผ่านติดกันสองตา เกมจบด้วยการนับ ดำมีหมากเม็ดเดียวครองทั้งกระดาน 81 แต้ม ชนะขาวที่มีแต่โคมิ
+	// ผ่านติดกันสองตา: เข้าช่วงนับ นาฬิกาหยุด วางไม่ได้แล้ว
 	play(bob, 2, game.GoPass)
+	scoring := alice.untilState("scoring", func(s serverMsg) bool { return s.Scoring != nil })
+	if scoring.Clock.Running != "" || scoring.Legal != nil || len(scoring.Scoring.Dead) != 0 {
+		t.Fatalf("scoring state: clock=%q legal=%v scoring=%+v", scoring.Clock.Running, scoring.Legal, scoring.Scoring)
+	}
+	score := func(f *fakeClient, action, at string) {
+		r.post(event{kind: evScore, client: f.Client, text: action, move: game.Move{From: at, To: at}})
+	}
+	// ขอเล่นต่อได้ทั้งสองฝ่าย: alice (ขาว) ขอ ดำได้วางก่อน นาฬิกาเดินที่ดำ
+	score(alice, scoreResume, "")
+	resumed := bob.untilState("resumed", func(s serverMsg) bool { return s.Scoring == nil && s.Ply == 4 })
+	if resumed.Turn != game.Black || resumed.Clock.Running != game.Black {
+		t.Fatalf("after resume: turn=%q clock=%q", resumed.Turn, resumed.Clock.Running)
+	}
+	play(bob, 4, "c3")
+	alice.untilState("ply 5", atPly(5))
+	play(alice, 5, game.GoPass)
+	bob.untilState("ply 6", atPly(6))
+	play(bob, 6, game.GoPass)
+	alice.untilState("scoring again", func(s serverMsg) bool { return s.Scoring != nil && s.Ply == 7 })
+
+	// จุดว่างเลือกว่าตายไม่ได้
+	score(alice, scoreMark, "a1")
+	alice.expectError(errCodeIllegalMove)
+	// ขาวยืนยันก่อน แล้วดำเลือก c3 ว่าตาย การยืนยันเดิมจึงถูกล้าง
+	score(alice, scoreAccept, "")
+	alice.untilState("white accepted", func(s serverMsg) bool { return s.Scoring != nil && len(s.Scoring.Accepted) == 1 })
+	score(bob, scoreMark, "c3")
+	marked := alice.untilState("marked", func(s serverMsg) bool { return s.Scoring != nil && len(s.Scoring.Dead) == 1 })
+	if len(marked.Scoring.Accepted) != 0 {
+		t.Fatalf("marking did not clear acceptances: %+v", marked.Scoring)
+	}
+	// เอาออกอีกครั้ง ทั้งสองฝ่ายยืนยัน เกมจบ ดำมีหมากสองเม็ดครองทั้งกระดาน 81 แต้ม ชนะขาวที่มีแต่โคมิ
+	score(bob, scoreMark, "c3")
+	alice.untilState("unmarked", func(s serverMsg) bool { return s.Scoring != nil && len(s.Scoring.Dead) == 0 })
+	score(alice, scoreAccept, "")
+	score(bob, scoreAccept, "")
 	end := alice.untilState("finished", isStatus(StatusFinished))
 	if end.Result != "0-1" || end.Reason != game.ReasonScore {
 		t.Fatalf("end = %s %s", end.Result, end.Reason)
 	}
-	if g := st.games[0]; g.Variant != "go" || g.Reason != "score" || !strings.Contains(g.PGN, ";B[ee];W[];B[])") {
+	if g := st.games[0]; g.Variant != "go" || g.Reason != "score" || !strings.Contains(g.PGN, ";B[ee];W[];B[];B[cg];W[];B[])") {
 		t.Fatalf("game record = %+v", g)
 	}
 }
@@ -249,6 +285,9 @@ func TestGoMovesPassTheProtocol(t *testing.T) {
 	for _, raw := range []string{
 		`{"type":"move","ply":0,"from":"i9","to":"i9"}`,
 		`{"type":"move","ply":3,"from":"pass","to":"pass"}`,
+		`{"type":"score","action":"mark","at":"e5"}`,
+		`{"type":"score","action":"accept"}`,
+		`{"type":"score","action":"resume"}`,
 	} {
 		if _, err := decodeInbound([]byte(raw)); err != nil {
 			t.Fatalf("%s rejected: %v", raw, err)
@@ -258,12 +297,17 @@ func TestGoMovesPassTheProtocol(t *testing.T) {
 		`{"type":"move","ply":0,"from":"j1","to":"j1"}`,
 		`{"type":"move","ply":0,"from":"a10","to":"a10"}`,
 		`{"type":"move","ply":0,"from":"PASS","to":"PASS"}`,
+		`{"type":"score","action":"mark"}`,
+		`{"type":"score","action":"mark","at":"pass"}`,
+		`{"type":"score","action":"accept","at":"e5"}`,
+		`{"type":"score","action":"finish"}`,
+		`{"type":"score","action":"resume","from":"e5"}`,
 	} {
 		if _, err := decodeInbound([]byte(raw)); err == nil {
 			t.Fatalf("%s accepted", raw)
 		}
 	}
-	for _, s := range []string{"e5", "pass", "e2e4", "e7e8q"} {
+	for _, s := range []string{"e5", "pass", "resumew", "resumeb", "e2e4", "e7e8q"} {
 		m, err := decodeMove(s)
 		if err != nil || encodeMove(m) != s {
 			t.Fatalf("%s round trip = %+v %v", s, m, err)

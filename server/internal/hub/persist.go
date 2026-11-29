@@ -68,6 +68,10 @@ func encodeMove(m game.Move) string {
 }
 
 func decodeMove(s string) (game.Move, error) {
+	// โกะ: เล่นต่อจากช่วงนับ เก็บเป็น "resume" ตามด้วยสีของผู้ขอ
+	if s == game.GoResume+"w" || s == game.GoResume+"b" {
+		return game.Move{From: game.GoResume, To: s[len(game.GoResume):]}, nil
+	}
 	if s == game.GoPass || len(s) == 2 {
 		if !squareRe.MatchString(s) {
 			return game.Move{}, fmt.Errorf("bad move %q", s)
@@ -225,7 +229,10 @@ func (h *Hub) roomFromSnapshot(snap RoomSnapshot) (*Room, error) {
 		room.startedAt = snap.StartedAt
 		room.clock.remaining[game.White] = time.Duration(snap.ClockWhite) * time.Millisecond
 		room.clock.remaining[game.Black] = time.Duration(snap.ClockBlack) * time.Millisecond
-		room.clock.start(g.Turn(), now)
+		// โกะที่อยู่ในช่วงนับ: นาฬิกาหยุดอยู่ (หมากที่เลือกว่าตายไม่ได้บันทึกไว้ ต้องเลือกใหม่)
+		if sc, ok := g.(game.Scorer); !ok || !sc.Scoring() {
+			room.clock.start(g.Turn(), now)
+		}
 		// ยังไม่มีใครเชื่อมต่อ: ทั้งสองฝั่งเริ่มนับเวลาผ่อนผันพร้อมกัน
 		room.abandonAt[game.White] = now.Add(h.cfg.AbandonGrace)
 		room.abandonAt[game.Black] = now.Add(h.cfg.AbandonGrace)
