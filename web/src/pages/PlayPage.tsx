@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { GameArt } from '../components/GameArt'
 import { createRoom, CreateRoomError } from '../lib/api'
-import { DEFAULT_TIME_CONTROL, TIME_CONTROLS } from '../lib/clock'
+import { DEFAULT_TIME_CONTROL, defaultTimeControl, timeControlsFor } from '../lib/clock'
 import { GAMES, isGameId, type GameType } from '../lib/games'
 import { roomPath } from '../lib/router'
 
@@ -42,7 +42,11 @@ export function PlayPage({ navigate }: Props) {
             type="button"
             className={`game-card${picked?.id === g.id ? ' picked' : ''}`}
             disabled={g.soon}
-            onClick={() => setPicked(g)}
+            onClick={() => {
+              setPicked(g)
+              // แต่ละเกมมีเวลาให้เลือกของตัวเอง เลือกเกมแล้วตั้งเวลาที่แนะนำของเกมนั้นไว้ให้
+              if (isGameId(g.id)) setTimeControl(defaultTimeControl(g.id))
+            }}
           >
             <GameArt game={g.id} />
             <b className="game-name">{g.name}</b>
@@ -76,7 +80,7 @@ export function PlayPage({ navigate }: Props) {
               เวลาฝ่ายละ
             </div>
             <div className="tc-grid" role="group" aria-labelledby="tc-label">
-              {TIME_CONTROLS.map((tc) => (
+              {timeControlsFor(isGameId(picked.id) ? picked.id : 'chess').map((tc) => (
                 <button
                   key={tc.value}
                   type="button"

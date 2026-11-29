@@ -280,6 +280,21 @@ type clockInfo struct {
 	Running game.Color `json:"running"`
 	// Delay คือมิลลิวินาทีที่เหลือก่อนนาฬิกาของฝั่ง Running จะเริ่มนับ (มีเฉพาะช่วงโยนเหรียญตอนเริ่มเกม)
 	Delay int64 `json:"delay,omitempty"`
+	// Byo มีเฉพาะเวลาแบบ byo-yomi: White/Black คือเวลาที่เหลือของช่วงที่กำลังใช้ (เวลาหลัก หรือเวลาในช่วง)
+	Byo *byoInfo `json:"byo,omitempty"`
+}
+
+// byoInfo คือสถานะ byo-yomi ของสองฝั่ง Period คือความยาวของแต่ละช่วงเป็นมิลลิวินาที
+type byoInfo struct {
+	Period int64   `json:"period"`
+	White  byoSide `json:"w"`
+	Black  byoSide `json:"b"`
+}
+
+type byoSide struct {
+	// Periods คือจำนวนช่วงที่เหลือ In คือใช้เวลาหลักหมดแล้ว กำลังอยู่ในช่วง
+	Periods int  `json:"periods"`
+	In      bool `json:"in,omitempty"`
 }
 
 type youInfo struct {
@@ -320,6 +335,8 @@ type stateMsg struct {
 	Forced bool `json:"forced,omitempty"`
 	// Scoring คือช่วงนับของโกะ (ผ่านติดกันสองตาแล้ว): หมากที่ถูกเลือกว่าตาย และฝ่ายที่ยืนยันผลแล้ว
 	Scoring *game.ScoringInfo `json:"scoring,omitempty"`
+	// ScoringLeft คือมิลลิวินาทีที่เหลือก่อนช่วงนับหมดเวลาแล้วนับตามหมากที่เลือกไว้ (มีเฉพาะช่วงนับ)
+	ScoringLeft int64 `json:"scoringLeft,omitempty"`
 	// Spectators คือผู้ชมที่กำลังเปิดห้องอยู่ (สูงสุด maxSpectatorsListed คน) และ Watching คือจำนวนผู้ชมทั้งหมด
 	Spectators []spectatorInfo `json:"spectators,omitempty"`
 	Watching   int             `json:"watching,omitempty"`

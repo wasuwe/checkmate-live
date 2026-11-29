@@ -13,7 +13,7 @@ import { ResignButton } from '../components/ResignButton'
 import { Stands } from '../components/Stands'
 import { useChatPopup, type ChatPopup } from '../hooks/useChatPopup'
 import { useGameSocket } from '../hooks/useGameSocket'
-import { clockAt, describeTimeControl, isUntimed } from '../lib/clock'
+import { clockSides, describeTimeControl, isUntimed } from '../lib/clock'
 import { gameName, gameOf } from '../lib/games'
 import { chatNames } from '../lib/lobby'
 import { absences, doorShouldRing, newDoorMemory } from '../lib/presence'
@@ -239,6 +239,7 @@ export function RoomPage({ roomId, navigate }: Props) {
           {counting && (
             <p className="count-chip" role="status">
               {counting}
+              {state.scoringLeft !== undefined && <ScoringCountdown key={game.stateAt} ms={state.scoringLeft} />}
             </p>
           )}
           {closing.seconds !== null && (
@@ -360,7 +361,7 @@ function Clocks({
 
   const { set: localSet } = useSetPrefs()
   const sets = sideSets(localSet, state.players)
-  const left = clockAt(state, stateAt, Math.max(now, stateAt))
+  const left = clockSides(state, stateAt, Math.max(now, stateAt))
   const bottom: Color = state.you.color === 'b' ? 'b' : 'w'
   const top: Color = bottom === 'w' ? 'b' : 'w'
   const row = (color: Color) => {
@@ -375,7 +376,12 @@ function Clocks({
         detail={info || mine ? `ฝ่าย${colorName(color)}` : 'ยังไม่มีผู้เล่น'}
         avatar={info ? (info.avatar ?? '') : undefined}
         hero={characterSvg(sets[color], color, 'K', { className: 'avatar-hero-art' })}
-        ms={left[color]}
+        ms={left[color].ms}
+        byo={
+          left[color].periods !== undefined
+            ? { periods: left[color].periods ?? 0, inPeriod: left[color].inPeriod ?? false }
+            : undefined
+        }
         untimed={untimed}
         running={running === color}
         chat={
@@ -754,4 +760,16 @@ function MoveErrorToast({ code, seq }: { code: string | null; seq: number }) {
       {errorText(code)}
     </p>
   )
+}
+
+/** เวลาที่เหลือของช่วงนับของโกะ นับถอยหลังเองจากค่าใน state เช่น " นับอัตโนมัติใน 1:52" */
+function ScoringCountdown({ ms }: { ms: number }) {
+  const [start] = useState(() => Date.now())
+  const [now, setNow] = useState(start)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.ceil((ms - (now - start)) / 1000))
+  return <> นับอัตโนมัติใน {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</>
 }
