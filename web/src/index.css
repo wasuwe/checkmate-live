@@ -5382,7 +5382,7 @@ a.cb-card:focus-visible {
     display: none;
   }
 
-  /* ชุดหมาก: เหลือแถวปุ่มแถวเดียวที่ปัดซ้ายขวาได้ หัวข้อยังอยู่ให้โปรแกรมอ่านหน้าจอ */
+  /* ชุดหมาก: เหลือปุ่มชุดที่ใช้อยู่ปุ่มเดียว หัวข้อยังอยู่ให้โปรแกรมอ่านหน้าจอ */
   .lobby-sets-head {
     position: absolute;
     width: 1px;
@@ -5390,18 +5390,6 @@ a.cb-card:focus-visible {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .lobby-sets .row.wrap {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: -2px;
-    padding: 2px;
-    scrollbar-width: none;
-  }
-
-  .lobby-sets .chip {
-    flex: none;
   }
 
   .lobby-chat .card-title,
@@ -5557,7 +5545,7 @@ a.cb-card:focus-visible {
     max-height: clamp(30px, 100dvh - 300px, 240px);
   }
 
-  /* ชุดหมากเป็นแถวปุ่มแถวเดียวที่ปัดได้ เหมือนบนมือถือแนวตั้ง */
+  /* ชุดหมากเหลือปุ่มชุดที่ใช้อยู่ปุ่มเดียว เหมือนบนมือถือแนวตั้ง */
   .lobby-sets {
     align-self: start;
   }
@@ -5571,15 +5559,13 @@ a.cb-card:focus-visible {
     white-space: nowrap;
   }
 
-  .lobby-sets .row.wrap {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .lobby-sets .set-current {
+    padding-block: 4px;
   }
 
-  .lobby-sets .chip {
-    flex: none;
-    min-height: 40px;
+  .lobby-sets .set-face {
+    width: 40px;
+    height: 40px;
   }
 
   /* คอลัมน์ขวาแคบ: ปุ่มแชร์ลงไปอยู่ใต้รหัสห้องได้ */
@@ -6811,19 +6797,143 @@ a.cb-card:focus-visible {
   height: 112%;
 }
 
-/* ปุ่มเลือกชุด: หน้าตัวคิงฝ่ายขาวบนสีเข้มของชุด */
-.hero-swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+/* ---------- เลือกชุดหมากรุกในห้องรอ (PiecePicker) ---------- */
+/* ปุ่มเดียวแสดงชุดที่ใช้อยู่ กดแล้วเปิดป็อปอัปรายการชุด (เจ้าของโปรเจกต์สั่ง 2026-11-29 แทนแถวปุ่มที่ต้องปัดซ้ายขวา) */
+
+/* หน้าของชุด: ตัวคิงสองฝั่งในวงกลมสีเข้มของชุด วางแบบเดียวกับที่นั่งในห้องรอ (.hero-duo-back / .hero-duo-front) */
+.set-face {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--frame);
+  border-radius: 50%;
   overflow: hidden;
 }
 
-.hero-swatch-art {
-  width: 190%;
-  height: 190%;
+.set-current {
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--frame);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-family: var(--font-body);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.set-current:hover,
+.set-current:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 6px 16px rgba(30, 42, 107, 0.14);
+}
+
+.set-current-text,
+.set-option-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.set-current-text b,
+.set-option-text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+
+.set-current-text .tiny {
+  color: var(--gold-ink);
+}
+
+.set-current-arrow {
   flex: none;
-  translate: 0 16%;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--gold-ink);
+}
+
+/* ป็อปอัป: รายการชุดเลื่อนได้ในกล่องเอง หัวข้อกับปุ่มปิดอยู่กับที่ */
+.dialog.set-dialog {
+  max-width: 620px;
+  max-height: calc(100dvh - 32px);
+}
+
+.set-dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -6px;
+  padding: 2px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.set-list-title {
+  margin: 0 0 6px;
+  font-family: var(--font-head);
+  font-size: 15px;
+  color: var(--gold-ink);
+}
+
+.set-list-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 8px;
+}
+
+.set-option {
+  min-height: 60px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--frame);
+  border-radius: 16px;
+  background: var(--cream);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-family: var(--font-body);
+}
+
+.set-option .tiny {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.set-option:hover {
+  border-color: var(--gold);
+}
+
+.set-option[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.set-option-check {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* ป็อปอัปจบเกม: ตัวละครในซุ้มเหรียญ ชนะแล้วเด้ง แพ้แล้วก้มหน้าเล็กน้อย */
