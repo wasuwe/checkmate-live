@@ -1,6 +1,7 @@
 // ข้อความภาษาไทยที่แสดงให้ผู้เล่นเห็น
 
 import { gameOf } from './games'
+import { formatPoints, goScore } from './go'
 import type { Color, PlayerInfo, StateMsg } from './protocol'
 
 const REASONS: Record<string, string> = {
@@ -13,6 +14,7 @@ const REASONS: Record<string, string> = {
   count: 'นับศักดิ์ครบ',
   wipeout: 'กินหมากหมดกระดาน',
   blocked: 'ไม่มีตาให้เดิน',
+  score: 'นับพื้นที่',
 }
 
 /** เหตุผลที่เกมจบเป็นข้อความ บางเหตุผลมีความหมายต่างกันตามเกม (ใช้ทั้งในเกมและในประวัติเกม) */
@@ -93,10 +95,23 @@ function lossReason(reason: string | undefined, game: string, loser: string): st
   }
 }
 
+/**
+ * โกะจบด้วยการนับพื้นที่: บอกแต้มของสองฝ่ายและผลต่าง เช่น "ดำ 40 ขาว 48.5 (รวมโคมิ 7.5) ต่างกัน 8.5 แต้ม"
+ * คืน null ถ้าไม่ใช่การจบแบบนี้
+ */
+export function goScoreText(state: StateMsg): string | null {
+  if (state.reason !== 'score' || gameOf(state) !== 'go') return null
+  const { black, white } = goScore(state.fen)
+  const margin = Math.abs(white - black)
+  return `ดำ ${formatPoints(black)} ขาว ${formatPoints(white)} (รวมโคมิแล้ว) ต่างกัน ${formatPoints(margin)} แต้ม`
+}
+
 /** ผลเกมแยกเป็นส่วน ๆ สำหรับป็อปอัปจบเกม */
 export function resultParts(state: StateMsg): ResultParts {
   const winner = winnerOf(state.result)
   const game = gameOf(state)
+  const score = goScoreText(state)
+  if (score !== null) return goResultParts(state, winner, score)
   if (winner === null) return { headline: 'เกมจบแล้ว', reason: reasonText(state), outcome: 'watch' }
   if (winner === 'draw') {
     // "เสมอตามกติกา" ซ้ำกับหัวเรื่อง "เสมอ" จึงเหลือแค่ "ตามกติกา"
@@ -115,6 +130,16 @@ export function resultParts(state: StateMsg): ResultParts {
     : { headline: 'คุณแพ้', reason: lossReason(state.reason, game, 'คุณ'), outcome: 'loss' }
 }
 
+/** ผลของโกะที่จบด้วยการนับพื้นที่ เหตุผลคือแต้มของสองฝ่าย */
+function goResultParts(state: StateMsg, winner: Color | 'draw' | null, score: string): ResultParts {
+  if (winner === 'draw' || winner === null) return { headline: 'เสมอ', reason: score, outcome: 'draw' }
+  const you = state.you.color
+  if (you === '') return { headline: `ฝ่าย${colorName(winner)}ชนะ`, reason: score, outcome: 'watch' }
+  return you === winner
+    ? { headline: 'คุณชนะ!', reason: score, outcome: 'win' }
+    : { headline: 'คุณแพ้', reason: score, outcome: 'loss' }
+}
+
 /**
  * ข้อความสรุปผลเกมบรรทัดเดียว จากมุมของผู้ที่กำลังดูหน้าจอ เขียนเป็นประโยคเดียว ไม่ใช้ขีดคั่น
  * เช่น "คุณชนะเพราะคู่แข่งหมดเวลา", "คุณชนะด้วย Checkmate", "คุณแพ้เพราะหมดเวลา", "คุณยอมแพ้", "เสมอตามกติกา"
@@ -123,6 +148,13 @@ export function resultText(state: StateMsg): string {
   const { headline, reason, outcome } = resultParts(state)
   const head = headline.replace('!', '')
   if (!reason) return head
+  // โกะนับพื้นที่: "คุณชนะ นับพื้นที่ได้มากกว่า 8.5 แต้ม"
+  if (goScoreText(state) !== null) {
+    const { black, white } = goScore(state.fen)
+    const margin = formatPoints(Math.abs(white - black))
+    if (outcome === 'draw') return 'เสมอ นับพื้นที่ได้เท่ากัน'
+    return outcome === 'loss' ? `${head} นับพื้นที่ได้น้อยกว่า ${margin} แต้ม` : `${head} นับพื้นที่ได้มากกว่า ${margin} แต้ม`
+  }
   if (outcome === 'draw') return state.reason === 'draw' ? 'เสมอตามกติกา' : `เสมอเพราะ${reason}`
   if (outcome === 'loss') {
     if (state.reason === 'resign') return reason
@@ -142,6 +174,13 @@ export function countText(state: StateMsg): string {
   return `นับศักดิ์หมาก ${count.n}/${count.limit}${who}`
 }
 
+/** โกะระหว่างเล่น: พื้นที่ของสองฝ่ายถ้านับตอนนี้ เช่น "ถ้านับตอนนี้ ดำ 20 ขาว 15.5" หรือ '' */
+export function goLiveText(state: StateMsg): string {
+  if (gameOf(state) !== 'go' || state.status !== 'playing') return ''
+  const { black, white } = goScore(state.fen)
+  return `ถ้านับตอนนี้ ดำ ${formatPoints(black)} ขาว ${formatPoints(white)}`
+}
+
 /** ข้อความเตือนว่าต้องกิน (หมากฮอสบังคับกิน) แสดงเฉพาะกับผู้เล่นที่ถึงตา หรือ '' */
 export function forcedText(state: StateMsg): string {
   if (!state.forced || state.status !== 'playing' || state.you.color !== state.turn) return ''
@@ -157,6 +196,13 @@ export function statusText(state: StateMsg): string {
       return resultText(state)
     case 'playing': {
       const you = state.you.color
+      if (gameOf(state) === 'go') {
+        // โกะ: วาง ไม่ใช่เดิน และบอกเมื่ออีกฝ่ายเพิ่งผ่าน (ผ่านต่ออีกตาเกมจะจบ)
+        const passed = state.lastMove?.from === 'pass'
+        if (you === '') return passed ? `ฝ่าย${colorName(state.turn === 'w' ? 'b' : 'w')}ผ่าน ตาฝ่าย${colorName(state.turn)}วาง` : `ตาฝ่าย${colorName(state.turn)}วาง`
+        if (you === state.turn) return passed ? 'คู่แข่งผ่าน ตาคุณวาง' : 'ตาคุณวาง'
+        return 'รอคู่แข่งวาง'
+      }
       if (you === '') return `ตาฝ่าย${colorName(state.turn)}เดิน`
       return you === state.turn ? 'ตาคุณเดิน' : 'รอคู่แข่งเดิน'
     }

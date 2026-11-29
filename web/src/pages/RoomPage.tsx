@@ -7,6 +7,8 @@ import { CoinToss } from '../components/CoinToss'
 import { CurtainScreen } from '../components/CurtainScreen'
 import { Lobby } from '../components/Lobby'
 import { GameBoard } from '../components/GameBoard'
+import { GoBoard } from '../components/GoBoard'
+import { PassButton } from '../components/PassButton'
 import { ResignButton } from '../components/ResignButton'
 import { Stands } from '../components/Stands'
 import { useChatPopup, type ChatPopup } from '../hooks/useChatPopup'
@@ -26,6 +28,7 @@ import {
   errorText,
   forcedText,
   formatRoomCode,
+  goLiveText,
   playerName,
   rematchView,
   resultParts,
@@ -114,7 +117,7 @@ export function RoomPage({ roomId, navigate }: Props) {
 
   const online = game.connection === 'open'
   const gameId = gameOf(state)
-  const counting = countText(state) || forcedText(state)
+  const counting = countText(state) || forcedText(state) || goLiveText(state)
   const rematch = rematchView(state)
   const chat = (
     <ChatPanel
@@ -191,6 +194,9 @@ export function RoomPage({ roomId, navigate }: Props) {
               </p>
             </div>
 
+            {state.status === 'playing' && state.you.role === 'player' && gameId === 'go' && (
+              <PassButton state={state} online={online} sendMove={game.sendMove} />
+            )}
             {state.status === 'playing' && state.you.role === 'player' && (
               <ResignButton disabled={!online} onResign={game.sendResign} />
             )}
@@ -219,7 +225,9 @@ export function RoomPage({ roomId, navigate }: Props) {
             <p className="small">
               {gameName(gameId)} {describeTimeControl(state.tc)}
             </p>
-            <p className="tiny game-side-tip">ชี้ที่หมากเพื่อดูวิธีเดิน กดปุ่มแชทเพื่อคุยกับคู่แข่ง</p>
+            <p className="tiny game-side-tip">
+              {gameId === 'go' ? 'กดจุดตัดของเส้นเพื่อวางหมาก' : 'ชี้ที่หมากเพื่อดูวิธีเดิน'} กดปุ่มแชทเพื่อคุยกับคู่แข่ง
+            </p>
           </div>
 
           {state.status === 'waiting' && <WaitingCard roomId={roomId} />}
@@ -242,7 +250,11 @@ export function RoomPage({ roomId, navigate }: Props) {
               </div>
             )}
             {/* key ตามลำดับเกม: เล่นต่อแล้วกระดานเริ่มใหม่หมด ไม่มีค่าค้างจากเกมก่อน */}
-            <GameBoard key={state.round ?? 0} state={state} online={online} errorSeq={game.errorSeq} session={game.session} sendMove={game.sendMove} />
+            {gameId === 'go' ? (
+              <GoBoard key={state.round ?? 0} state={state} online={online} errorSeq={game.errorSeq} session={game.session} sendMove={game.sendMove} />
+            ) : (
+              <GameBoard key={state.round ?? 0} state={state} online={online} errorSeq={game.errorSeq} session={game.session} sendMove={game.sendMove} />
+            )}
           </Clocks>
           <Stands spectators={state.spectators} watching={state.watching} />
         </div>

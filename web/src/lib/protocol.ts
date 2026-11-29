@@ -5,7 +5,7 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished'
 export type Role = 'player' | 'spectator'
 export type Promo = '' | 'q' | 'r' | 'b' | 'n'
 /** ชนิดของเกมที่เซิร์ฟเวอร์มีกติกา */
-export type GameId = 'chess' | 'makruk' | 'checkers' | 'neeb'
+export type GameId = 'chess' | 'makruk' | 'checkers' | 'neeb' | 'go'
 
 /** การนับศักดิ์ของหมากรุกไทยที่กำลังเดินอยู่ */
 export interface CountInfo {
