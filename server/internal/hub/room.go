@@ -27,6 +27,7 @@ const (
 	evSet
 	evRematch
 	evTakeover
+	evScore
 )
 
 // event คือสิ่งที่ส่งเข้า goroutine ของห้อง
@@ -304,6 +305,8 @@ func (r *Room) handle(ev event) {
 		r.handleRematch(ev.client)
 	case evTakeover:
 		r.handleTakeover(ev.client)
+	case evScore:
+		r.handleScore(ev.client, ev.text, ev.move.From)
 	}
 }
 
@@ -344,7 +347,8 @@ func (r *Room) start(a, b string) {
 	r.startAt = time.Time{}
 	r.status = StatusPlaying
 	r.startedAt = time.Now()
-	r.clock.start(game.White, r.startedAt.Add(r.cfg.StartDelay))
+	// ฝ่ายที่เดินก่อนมาจากกติกาของเกม (โกะให้ฝ่ายดำวางก่อน เกมอื่นฝ่ายขาวเดินก่อน)
+	r.clock.start(r.game.Turn(), r.startedAt.Add(r.cfg.StartDelay))
 }
 
 func (r *Room) handleLeave(c *Client) {
@@ -459,7 +463,49 @@ func (r *Room) handleMove(c *Client, ply int, m game.Move) {
 	if r.game.Over() || r.game.Turn() != mover {
 		r.clock.press(now)
 	}
+	// โกะผ่านติดกันสองตา: เข้าช่วงนับ นาฬิกาหยุดระหว่างเลือกหมากตาย
+	if sc, ok := r.game.(game.Scorer); ok && sc.Scoring() {
+		r.clock.stop(now)
+	}
 
+	if r.game.Over() {
+		r.finish()
+		return
+	}
+	r.persist()
+	r.broadcastState()
+}
+
+// handleScore รับการกระทำในช่วงนับของโกะจากผู้เล่น: เลือกหมากตาย ยืนยันผล หรือขอเล่นต่อ
+// ผู้เล่นทั้งสองฝ่ายทำได้โดยไม่ต้องรอตา ผู้ชมทำไม่ได้
+func (r *Room) handleScore(c *Client, action, at string) {
+	sc, isGo := r.game.(game.Scorer)
+	if r.status != StatusPlaying || !isGo || !sc.Scoring() {
+		c.Send(encodeError(errCodeGameNotActive))
+		return
+	}
+	color, ok := r.colorOf(c.UserID)
+	if !ok {
+		c.Send(encodeError(errCodeNotAPlayer))
+		return
+	}
+	var err error
+	switch action {
+	case scoreMark:
+		err = sc.ToggleDead(at)
+	case scoreAccept:
+		err = sc.Accept(color)
+	case scoreResume:
+		// บันทึกเป็นตาเดินเพื่อให้กู้ห้องคืนได้ ฝ่ายตรงข้ามของผู้ขอได้วางก่อน นาฬิกาเดินต่อที่ฝ่ายนั้น
+		err = r.game.Move(game.Move{From: game.GoResume, To: string(color)})
+		if err == nil {
+			r.clock.start(r.game.Turn(), time.Now())
+		}
+	}
+	if err != nil {
+		c.Send(encodeError(errCodeIllegalMove))
+		return
+	}
 	if r.game.Over() {
 		r.finish()
 		return
@@ -708,6 +754,9 @@ func (r *Room) broadcastState() {
 		base.Legal, base.Check, base.Count = r.game.Legal(), r.game.Check(), r.game.Count()
 		base.Reach = r.game.Reach()
 		base.Forced = r.game.Forced()
+		if sc, ok := r.game.(game.Scorer); ok {
+			base.Scoring = sc.ScoringState()
+		}
 	}
 
 	// ผู้ใช้คนเดียวกันได้ข้อความเหมือนกัน จึง encode ครั้งเดียวต่อ user
