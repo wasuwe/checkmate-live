@@ -92,7 +92,11 @@ export interface StateMsg {
     running: Color | ''
     /** ms ที่เหลือก่อนนาฬิกาของฝั่ง running จะเริ่มนับ (มีเฉพาะช่วงโยนเหรียญตอนเริ่มเกม) */
     delay?: number
+    /** เวลาแบบ byo-yomi: w/b ด้านบนคือเวลาของช่วงที่กำลังใช้ (เวลาหลัก หรือเวลาในช่วง) period คือความยาวแต่ละช่วง (ms) */
+    byo?: { period: number; w: ByoSide; b: ByoSide }
   }
+  /** ช่วงนับของโกะ: ms ที่เหลือก่อนหมดเวลาแล้วนับตามหมากที่เลือกไว้ */
+  scoringLeft?: number
   result?: string
   reason?: string
   /**
@@ -184,6 +188,12 @@ export type ServerMsg =
   | ChatMsg
   | ChatHistoryMsg
   | ReportOkMsg
+
+/** byo-yomi ของฝั่งหนึ่ง: จำนวนช่วงที่เหลือ และใช้เวลาหลักหมดแล้วหรือยัง */
+export interface ByoSide {
+  periods: number
+  in?: boolean
+}
 
 /** ช่วงนับของโกะ */
 export interface ScoringInfo {

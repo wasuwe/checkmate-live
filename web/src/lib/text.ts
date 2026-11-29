@@ -114,6 +114,10 @@ export function resultParts(state: StateMsg): ResultParts {
   if (score !== null) return goResultParts(state, winner, score)
   if (winner === null) return { headline: 'เกมจบแล้ว', reason: reasonText(state), outcome: 'watch' }
   if (winner === 'draw') {
+    // หมากรุกสากล: หมดเวลาแต่อีกฝ่ายรุกจนไม่ได้ (กติกาสากล) ผลเป็นเสมอ
+    if (state.reason === 'timeout') {
+      return { headline: 'เสมอ', reason: 'หมดเวลา แต่ฝ่ายที่เหลือเวลามีหมากไม่พอจะรุกจน', outcome: 'draw' }
+    }
     // "เสมอตามกติกา" ซ้ำกับหัวเรื่อง "เสมอ" จึงเหลือแค่ "ตามกติกา"
     return { headline: 'เสมอ', reason: state.reason === 'draw' ? 'ตามกติกา' : reasonText(state), outcome: 'draw' }
   }

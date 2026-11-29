@@ -12,6 +12,8 @@ interface Props {
   /** ภาพแทนเมื่อผู้เล่นไม่มีรูปโปรไฟล์: ตัวละครนิทานของฝั่งนั้น */
   hero?: ReactNode
   ms: number
+  /** byo-yomi: จำนวนช่วงที่เหลือ และกำลังอยู่ในช่วงแล้วหรือยัง (ไม่ระบุ = เวลาแบบอื่น) */
+  byo?: { periods: number; inPeriod: boolean }
   /** นาฬิกาของฝั่งนี้กำลังเดิน */
   running: boolean
   /** เกมไม่จับเวลา: แสดง ∞ แทนเวลา */
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** แถบผู้เล่นและเวลาที่เหลือ วางเหนือและใต้กระดาน แถบของฝั่งที่ถึงตาเดินเป็นสีเหลือง */
-export function ClockRow({ label, detail, avatar, hero, ms, running, chat, alert = false, untimed = false }: Props) {
+export function ClockRow({ label, detail, avatar, hero, ms, byo, running, chat, alert = false, untimed = false }: Props) {
   const low = !untimed && ms < LOW_TIME_MS
   return (
     <div className={`clock-row${running ? ' running' : ''}${alert ? ' turn-alert' : ''}`}>
@@ -92,8 +94,14 @@ export function ClockRow({ label, detail, avatar, hero, ms, running, chat, alert
           ∞
         </span>
       ) : (
-        <span className={`clock-time${low ? ' low' : ''}`} role="timer" aria-label={`เวลาของ${label}`}>
+        <span
+          className={`clock-time${low ? ' low' : ''}${byo?.inPeriod ? ' in-period' : ''}`}
+          role="timer"
+          aria-label={`เวลาของ${label}${byo ? ` เหลือ ${byo.periods} ช่วง` : ''}`}
+        >
           {formatClock(ms)}
+          {/* byo-yomi: จำนวนช่วงที่เหลือ เช่น ×3 (อยู่ในช่วงแล้วจะเป็นสีส้ม) */}
+          {byo && <small className="clock-periods">×{byo.periods}</small>}
         </span>
       )}
     </div>
