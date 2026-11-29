@@ -14,11 +14,13 @@ import (
 //     วางแล้วกลุ่มของอีกฝ่ายไม่เหลือลมหายใจ กลุ่มนั้นถูกกินออกจากกระดาน
 //   - ห้ามวางจุดที่ทำให้กลุ่มของตัวเองไม่มีลมหายใจ ถ้าการวางนั้นไม่ได้กินหมากอีกฝ่าย (ห้ามฆ่าตัวตาย)
 //   - ห้ามวางจนกระดานกลับไปเหมือนตำแหน่งที่เคยเกิดขึ้นแล้ว (กฎโค แบบ positional superko)
-//   - ทั้งสองฝ่ายผ่านติดกัน เกมจบแล้วนับพื้นที่: หมากของตัวเองบนกระดาน + จุดว่างที่ล้อมไว้ฝ่ายเดียว
-//     ฝ่ายขาวได้แต้มชดเชย (โคมิ) goKomi แต้มเพราะเดินทีหลัง ใครได้มากกว่าชนะ
+//   - ทั้งสองฝ่ายผ่านติดกัน เข้าช่วงนับ: ทั้งสองฝ่ายเลือกหมากที่ตาย (กดทีละกลุ่ม) แล้วกดยืนยันผล
+//     เมื่อทั้งสองฝ่ายยืนยันการเลือกชุดเดียวกัน หมากที่ตายถูกเอาออก แล้วนับพื้นที่:
+//     หมากของตัวเองบนกระดาน + จุดว่างที่ล้อมไว้ฝ่ายเดียว ฝ่ายขาวได้แต้มชดเชย (โคมิ) goKomi แต้ม ใครได้มากกว่าชนะ
+//   - ระหว่างช่วงนับ ฝ่ายไหนไม่เห็นด้วยกดเล่นต่อได้ แล้วอีกฝ่ายได้วางก่อน (ตามกติกาญี่ปุ่นข้อ 9)
 //
-// นับแบบ Tromp-Taylor: หมากทุกเม็ดที่อยู่บนกระดานตอนจบนับเป็นหมากเป็น ไม่มีขั้นตอนตกลงว่าหมากไหนตาย
-// ฝ่ายที่เห็นว่าหมากของอีกฝ่ายตายแล้วจึงต้องกินออกก่อนผ่าน (การนับพื้นที่ทำให้วางในเขตตัวเองไม่เสียแต้ม)
+// ใช้กติกาสากลแบบจีน/AGA (เจ้าของโปรเจกต์สั่ง 2026-11-29 "ให้ใช้กฎสากล"): นับพื้นที่ โคมิ 7.5
+// ห้ามฆ่าตัวตาย กฎโคแบบ positional superko และตกลงหมากตายร่วมกันก่อนนับ
 
 const (
 	goSize = 9
@@ -28,6 +30,9 @@ const (
 	goMaxPlies = 300
 	// GoPass คือค่าในช่องต้นทางและปลายทางของตาที่ผ่าน การวางหมากใช้จุดเดียวกันทั้งสองช่อง เช่น e5 → e5
 	GoPass = "pass"
+	// GoResume คือช่องต้นทางของตาที่ "เล่นต่อ" จากช่วงนับ ช่องปลายทางคือสีของฝ่ายที่ขอเล่นต่อ ("w" หรือ "b")
+	// บันทึกไว้ในรายการตาเดินเพื่อให้เล่นซ้ำจากบันทึกได้ตำแหน่งเดิม
+	GoResume = "resume"
 	// ReasonScore คือจบเกมด้วยการนับพื้นที่ (โกะ)
 	ReasonScore = "score"
 )
@@ -45,6 +50,11 @@ type GoGame struct {
 	caps   map[Color]int // จำนวนเม็ดที่แต่ละฝ่ายกินได้
 	passes int           // จำนวนตาที่ผ่านติดกันล่าสุด
 	seen   map[string]bool
+
+	// ช่วงนับ: เริ่มเมื่อผ่านติดกันสองตา dead คือหมากที่ถูกเลือกว่าตาย accepted คือฝ่ายที่ยืนยันการเลือกชุดนี้แล้ว
+	scoring  bool
+	dead     map[int]bool
+	accepted map[Color]bool
 
 	result string
 	reason string
@@ -71,7 +81,7 @@ func NewGoFromFEN(fen string) (*GoGame, error) {
 	if len(rows) != goSize {
 		return nil, bad
 	}
-	g := &GoGame{turn: Color(fields[1]), caps: map[Color]int{}, seen: map[string]bool{}}
+	g := &GoGame{turn: Color(fields[1]), caps: map[Color]int{}, seen: map[string]bool{}, dead: map[int]bool{}, accepted: map[Color]bool{}}
 	for i, row := range rows {
 		rank, file := goSize-1-i, 0
 		for _, ch := range []byte(row) {
@@ -221,8 +231,9 @@ func (g *GoGame) place(i int, c Color) (next [goSize * goSize]byte, captured int
 }
 
 // Legal คืนจุดที่ฝ่ายที่ถึงตาวางได้ทั้งหมดในรูป {"place": [...]} (ผ่านได้เสมอจึงไม่อยู่ในรายการ)
+// ระหว่างช่วงนับวางไม่ได้ (ต้องกดเล่นต่อก่อน) จึงคืน nil
 func (g *GoGame) Legal() map[string][]string {
-	if g.Over() {
+	if g.Over() || g.scoring {
 		return nil
 	}
 	points := []string{}
@@ -239,12 +250,15 @@ func (g *GoGame) Check() string              { return "" }
 func (g *GoGame) Count() *Count              { return nil }
 func (g *GoGame) Forced() bool               { return false }
 
-// Move วางหมาก (From = To = จุด) หรือผ่าน (From = To = "pass")
+// Move วางหมาก (From = To = จุด) ผ่าน (From = To = "pass") หรือเล่นต่อจากช่วงนับ (From = "resume", To = สีของผู้ขอ)
 func (g *GoGame) Move(m Move) error {
 	if g.Over() {
 		return ErrGameOver
 	}
-	if m.Promo != "" || m.From != m.To {
+	if m.From == GoResume && m.Promo == "" {
+		return g.resume(Color(m.To))
+	}
+	if m.Promo != "" || m.From != m.To || g.scoring {
 		return ErrIllegalMove
 	}
 	mover := g.turn
@@ -266,10 +280,104 @@ func (g *GoGame) Move(m Move) error {
 	}
 	g.moves = append(g.moves, Move{From: m.From, To: m.To})
 	g.turn = mover.Other()
-	if g.passes >= 2 || len(g.moves) >= goMaxPlies {
-		g.finishByScore()
+	switch {
+	case len(g.moves) >= goMaxPlies:
+		g.finishByScore() // เกมยาวเกินไป: นับเลยโดยไม่มีช่วงเลือกหมากตาย
+	case g.passes >= 2:
+		g.scoring = true
+		clear(g.dead)
+		clear(g.accepted)
 	}
 	return nil
+}
+
+// resume ออกจากช่วงนับกลับไปเล่นต่อ ฝ่ายตรงข้ามของผู้ขอได้วางก่อน
+func (g *GoGame) resume(by Color) error {
+	if !g.scoring || (by != White && by != Black) {
+		return ErrIllegalMove
+	}
+	g.scoring = false
+	g.passes = 0
+	clear(g.dead)
+	clear(g.accepted)
+	g.turn = by.Other()
+	g.moves = append(g.moves, Move{From: GoResume, To: string(by)})
+	return nil
+}
+
+// Scoring บอกว่าเกมอยู่ในช่วงนับ (ผ่านติดกันสองตาแล้ว รอเลือกหมากตายและยืนยันผล)
+func (g *GoGame) Scoring() bool { return g.scoring && !g.Over() }
+
+// ScoringInfo คือสถานะของช่วงนับที่ส่งให้หน้าเว็บ
+type ScoringInfo struct {
+	Dead     []string `json:"dead"`
+	Accepted []Color  `json:"accepted"`
+}
+
+// ScoringState คืนหมากที่ถูกเลือกว่าตายและฝ่ายที่ยืนยันแล้ว หรือ nil ถ้าไม่ได้อยู่ในช่วงนับ
+func (g *GoGame) ScoringState() *ScoringInfo {
+	if !g.Scoring() {
+		return nil
+	}
+	info := &ScoringInfo{Dead: []string{}, Accepted: []Color{}}
+	for i := range g.board {
+		if g.dead[i] {
+			info.Dead = append(info.Dead, goPointName(i))
+		}
+	}
+	for _, c := range []Color{White, Black} {
+		if g.accepted[c] {
+			info.Accepted = append(info.Accepted, c)
+		}
+	}
+	return info
+}
+
+// ToggleDead สลับหมากทั้งกลุ่มที่จุด point ระหว่าง "ตาย" กับ "เป็น" การยืนยันของทั้งสองฝ่ายถูกล้างเพราะผลเปลี่ยน
+func (g *GoGame) ToggleDead(point string) error {
+	i, ok := goPoint(point)
+	if !g.Scoring() || !ok || g.board[i] == 0 {
+		return ErrIllegalMove
+	}
+	stones, _ := goGroup(&g.board, i)
+	mark := !g.dead[i]
+	for _, s := range stones {
+		if mark {
+			g.dead[s] = true
+		} else {
+			delete(g.dead, s)
+		}
+	}
+	clear(g.accepted)
+	return nil
+}
+
+// Accept ให้ฝ่าย c ยืนยันการเลือกหมากตายตอนนี้ ทั้งสองฝ่ายยืนยันแล้ว เอาหมากที่ตายออกแล้วนับ เกมจบ
+func (g *GoGame) Accept(c Color) error {
+	if !g.Scoring() || (c != White && c != Black) {
+		return ErrIllegalMove
+	}
+	g.accepted[c] = true
+	if !g.accepted[White] || !g.accepted[Black] {
+		return nil
+	}
+	// หมากที่ตายถูกยกออกเป็นเชลยของอีกฝ่าย กระดานใน FEN จึงเป็นกระดานที่ใช้นับจริง
+	for i := range g.dead {
+		if p := g.board[i]; p != 0 {
+			g.caps[colorOfGoStone(p).Other()]++
+			g.board[i] = 0
+		}
+	}
+	g.scoring = false
+	g.finishByScore()
+	return nil
+}
+
+func colorOfGoStone(p byte) Color {
+	if p == goWhite {
+		return White
+	}
+	return Black
 }
 
 // Score นับพื้นที่ของแต่ละฝ่าย: หมากบนกระดาน + จุดว่างที่กลุ่มของมันแตะแต่หมากฝ่ายนั้นฝ่ายเดียว
@@ -369,6 +477,11 @@ func (g *GoGame) PGN() string {
 	}
 	color := Black
 	for _, m := range g.moves {
+		if m.From == GoResume {
+			// การเล่นต่อจากช่วงนับไม่ใช่ตาเดิน SGF ไม่มีสัญลักษณ์ของมัน แต่ฝ่ายตรงข้ามของผู้ขอได้วางก่อน
+			color = Color(m.To).Other()
+			continue
+		}
 		who := "B"
 		if color == White {
 			who = "W"
@@ -411,3 +524,13 @@ func (g *GoGame) sgfResult() string {
 	}
 	return winner + "+F"
 }
+
+// Scorer คือเกมที่มีช่วงนับให้ผู้เล่นตกลงกันก่อนจบ (โกะ) ห้องใช้ผ่าน interface นี้
+type Scorer interface {
+	Scoring() bool
+	ScoringState() *ScoringInfo
+	ToggleDead(point string) error
+	Accept(c Color) error
+}
+
+var _ Scorer = (*GoGame)(nil)

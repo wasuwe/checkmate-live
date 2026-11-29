@@ -106,6 +106,8 @@ export interface StateMsg {
   count?: CountInfo
   /** ฝ่ายที่ถึงตาต้องกิน (หมากฮอสบังคับกิน) */
   forced?: boolean
+  /** ช่วงนับของโกะ (ผ่านติดกันสองตาแล้ว): หมากที่ถูกเลือกว่าตาย และฝ่ายที่ยืนยันผลแล้ว */
+  scoring?: ScoringInfo
   /** ผู้ชมที่กำลังเปิดห้องอยู่ (เซิร์ฟเวอร์ส่งรายชื่อไม่เกิน 12 คน) และจำนวนผู้ชมทั้งหมด */
   spectators?: SpectatorInfo[]
   watching?: number
@@ -183,6 +185,15 @@ export type ServerMsg =
   | ChatHistoryMsg
   | ReportOkMsg
 
+/** ช่วงนับของโกะ */
+export interface ScoringInfo {
+  dead: string[]
+  accepted: Color[]
+}
+
+/** การกระทำในช่วงนับของโกะ: สลับหมากที่จุด at ว่าตาย/เป็น ยืนยันผล หรือขอเล่นต่อ */
+export type ScoreAction = 'mark' | 'accept' | 'resume'
+
 export type ClientMsg =
   | { type: 'auth'; token: string }
   | { type: 'join'; room: string; device: string }
@@ -196,6 +207,7 @@ export type ClientMsg =
   | { type: 'rematch' }
   | { type: 'ping' }
   | { type: 'takeover' }
+  | { type: 'score'; action: ScoreAction; at?: string }
 
 const SERVER_TYPES = new Set(['pong', 'moved', 'state', 'auth_ok', 'game_over', 'error', 'chat', 'chat_history', 'report_ok'])
 

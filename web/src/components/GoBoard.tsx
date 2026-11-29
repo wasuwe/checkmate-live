@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { FX_LEVEL, useFxPrefs } from '../lib/fx'
 import { GO_POINTS, GO_SIZE, GO_STARS, goPlace, goScore, parseGo } from '../lib/go'
 import { sideSets, useSetPrefs } from '../lib/pieceSets'
-import type { Color, Promo, StateMsg } from '../lib/protocol'
+import type { Color, Promo, ScoreAction, StateMsg } from '../lib/protocol'
 import { colorName } from '../lib/text'
 import { FxBurst } from './Fx'
 
@@ -12,6 +12,8 @@ interface Props {
   errorSeq: number
   session: number
   sendMove: (from: string, to: string, promo: Promo) => boolean
+  /** ช่วงนับ: กดหมากเพื่อสลับว่าตาย/เป็น */
+  sendScore: (action: ScoreAction, at?: string) => boolean
 }
 
 /** การวางที่ส่งไปแล้วและกำลังรอเซิร์ฟเวอร์ยืนยัน */
@@ -39,9 +41,10 @@ function xy(point: string): { x: number; y: number } {
  * กระดานโกะ 9×9 (เจ้าของโปรเจกต์เลือกเกมนี้ 2026-11-29): พื้นไม้ เส้นสีน้ำตาลเข้ม จุดดาว 5 จุด
  * กดจุดตัดที่วางได้เพื่อวาง (เซิร์ฟเวอร์ส่งรายการจุดที่วางได้มากับ state) ชี้แล้วเห็นเงาของหมากที่จะวาง
  * สีหมากมาจากชุดที่แต่ละฝ่ายเลือก: ดำใช้สีเข้มของชุดฝ่ายดำ ขาวใช้สีอ่อนของชุดฝ่ายขาว
- * เกมจบด้วยการนับ: จุดว่างที่เป็นพื้นที่ของใครมีสี่เหลี่ยมเล็กสีของฝ่ายนั้น
+ * ช่วงนับ (ผ่านติดกันสองตา): ผู้เล่นกดหมากเพื่อเลือกว่าทั้งกลุ่มตาย หมากที่ตายจางลงและมีกากบาท
+ * จุดที่จะเป็นพื้นที่ของใครมีสี่เหลี่ยมเล็กสีของฝ่ายนั้น (เหมือนตอนเกมจบด้วยการนับ)
  */
-export function GoBoard({ state, online, errorSeq, session, sendMove }: Props) {
+export function GoBoard({ state, online, errorSeq, session, sendMove, sendScore }: Props) {
   const { set } = useSetPrefs()
   const sets = sideSets(set, state.players)
   const [hover, setHover] = useState<string | null>(null)
@@ -56,10 +59,13 @@ export function GoBoard({ state, online, errorSeq, session, sendMove }: Props) {
   const fen = activePending?.fen ?? state.fen
   const { stones } = useMemo(() => parseGo(fen), [fen])
   const last = activePending?.point ?? (state.lastMove && state.lastMove.from !== 'pass' ? state.lastMove.to : null)
-  const territory = useMemo(
-    () => (state.status === 'finished' && state.reason === 'score' ? goScore(state.fen).territory : null),
-    [state.status, state.reason, state.fen],
-  )
+  const scoring = state.status === 'playing' ? (state.scoring ?? null) : null
+  const dead = useMemo(() => new Set(scoring?.dead ?? []), [scoring])
+  const canMark = online && scoring !== null && myColor !== ''
+  const territory = useMemo(() => {
+    if (scoring) return goScore(state.fen, scoring.dead).territory
+    return state.status === 'finished' && state.reason === 'score' ? goScore(state.fen).territory : null
+  }, [scoring, state.status, state.reason, state.fen])
   const fx = useCaptureFx(state)
   const prefs = useFxPrefs()
 
@@ -67,6 +73,10 @@ export function GoBoard({ state, online, errorSeq, session, sendMove }: Props) {
   const ghost = canPlace && hover && legal.has(hover) ? hover : null
 
   function place(point: string) {
+    if (canMark) {
+      if (stones.has(point)) sendScore('mark', point)
+      return
+    }
     if (!canPlace || !legal.has(point)) return
     const next = goPlace(state.fen, point)
     if (next === null) return
@@ -125,12 +135,21 @@ export function GoBoard({ state, online, errorSeq, session, sendMove }: Props) {
               )
             })}
 
-          {[...stones].map(([p, color]) => (
-            <g key={`${p}${color}`} className={`go-stone ${color}${p === activePending?.point ? ' pending' : ''}`}>
-              <circle {...cxcy(p)} r={STONE_R} fill={fill[color]} className="go-stone-body" />
-              <circle {...cxcy(p)} r={STONE_R} fill="url(#go-shine)" />
-            </g>
-          ))}
+          {[...stones].map(([p, color]) => {
+            const isDead = dead.has(p)
+            const { x, y } = xy(p)
+            const k = STONE_R * 0.45
+            return (
+              <g
+                key={`${p}${color}`}
+                className={`go-stone ${color}${p === activePending?.point ? ' pending' : ''}${isDead ? ' dead' : ''}`}
+              >
+                <circle {...cxcy(p)} r={STONE_R} fill={fill[color]} className="go-stone-body" />
+                <circle {...cxcy(p)} r={STONE_R} fill="url(#go-shine)" />
+                {isDead && <path d={`M${x - k} ${y - k}L${x + k} ${y + k}M${x + k} ${y - k}L${x - k} ${y + k}`} className="go-dead-mark" />}
+              </g>
+            )
+          })}
           {last && stones.has(last) && (
             <circle {...cxcy(last)} r={STONE_R * 0.42} className={`go-last ${stones.get(last)}`} />
           )}
@@ -142,7 +161,7 @@ export function GoBoard({ state, online, errorSeq, session, sendMove }: Props) {
               key={`hit${p}`}
               {...cxcy(p)}
               r={STEP / 2}
-              className={`go-hit${canPlace && legal.has(p) ? ' can' : ''}`}
+              className={`go-hit${(canPlace && legal.has(p)) || (canMark && stones.has(p)) ? ' can' : ''}`}
               role="gridcell"
               aria-label={pointLabel(p, stones.get(p))}
               onPointerEnter={() => setHover(p)}

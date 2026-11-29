@@ -115,3 +115,39 @@ describe('go texts', () => {
     expect(resultText(state)).toBe('คุณแพ้ นับพื้นที่ได้น้อยกว่า 34.5 แต้ม')
   })
 })
+
+describe('go scoring phase', () => {
+  test('dead stones are lifted before counting', () => {
+    // เหมือน TestGoDeadStonesAreRemovedBeforeCounting ของเซิร์ฟเวอร์
+    const fen = '9/9/9/9/OOOOOOOOO/ooooooooo/9/1O7/9 b 0 0'
+    // ไม่ยกออก: เขตล่างแตะหมากขาว b2 จึงไม่เป็นของใคร ดำได้แค่หมาก 9 เม็ด
+    expect(goScore(fen).black).toBe(9)
+    const s = goScore(fen, ['b2'])
+    expect(s.black).toBe(36)
+    expect(s.white).toBe(45 + 7.5)
+    expect(s.territory.get('b2')).toBe('b')
+  })
+
+  test('status and count while choosing dead stones', async () => {
+    const { statusText, goLiveText } = await import('./text')
+    const make = (accepted: ('w' | 'b')[], color: '' | 'w' | 'b') =>
+      ({
+        type: 'state',
+        room: 'ABC234',
+        game: 'go',
+        ply: 9,
+        tc: '10+0',
+        clock: { w: 0, b: 0, running: '' },
+        status: 'playing',
+        fen: '9/9/9/9/OOOOOOOOO/ooooooooo/9/1O7/9 b 0 0',
+        turn: 'b',
+        scoring: { dead: ['b2'], accepted },
+        you: { role: color ? 'player' : 'spectator', color },
+      }) as unknown as Parameters<typeof statusText>[0]
+    expect(statusText(make([], 'b'))).toBe('กดหมากที่ตายแล้วยืนยันผล')
+    expect(statusText(make(['b'], 'b'))).toBe('รอคู่แข่งยืนยันผล')
+    expect(statusText(make(['w'], 'b'))).toBe('คู่แข่งยืนยันผลแล้ว')
+    expect(statusText(make([], ''))).toBe('กำลังนับ ผู้เล่นกำลังเลือกหมากที่ตาย')
+    expect(goLiveText(make([], 'b'))).toBe('นับได้ ดำ 36 ขาว 52.5')
+  })
+})

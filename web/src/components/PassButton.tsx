@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Promo, StateMsg } from '../lib/protocol'
+import type { Promo, ScoreAction, StateMsg } from '../lib/protocol'
 
 interface Props {
   state: StateMsg
@@ -42,23 +42,55 @@ export function PassButton({ state, online, sendMove }: Props) {
               onClick={(e) => e.stopPropagation()}
             >
               <h2 className="dialog-title" id="pass-title">
-                ผ่านแล้วนับพื้นที่?
+                ผ่านแล้วไปนับ?
               </h2>
               <p className="pretty">
-                คู่แข่งเพิ่งผ่าน ถ้าคุณผ่านด้วย เกมจบและนับพื้นที่ทันที หมากทุกเม็ดที่อยู่บนกระดานถูกนับเป็นหมากเป็น
+                คู่แข่งเพิ่งผ่าน ถ้าคุณผ่านด้วยจะเข้าช่วงนับ ทั้งสองฝ่ายเลือกหมากที่ตายแล้วยืนยันผลร่วมกัน
+                ถ้าไม่เห็นด้วยกันกดเล่นต่อได้
               </p>
               <div className="row wrap" style={{ justifyContent: 'center' }}>
                 <button type="button" className="btn mint" autoFocus onClick={() => setConfirming(false)}>
                   วางต่อ
                 </button>
                 <button type="button" className="btn pink" onClick={pass}>
-                  ผ่าน แล้วนับ
+                  ผ่าน ไปนับ
                 </button>
               </div>
             </div>
           </div>,
           document.body,
         )}
+    </>
+  )
+}
+
+/**
+ * ปุ่มในช่วงนับของโกะ: ยืนยันผล (เมื่อเห็นตรงกันว่าหมากที่ถูกเลือกตายจริง) หรือเล่นต่อ (ไม่เห็นด้วย กลับไปวางต่อ
+ * อีกฝ่ายได้วางก่อน) ทั้งสองฝ่ายกดได้โดยไม่ต้องรอตา เปลี่ยนการเลือกหมากตายแล้วการยืนยันของทั้งสองฝ่ายถูกล้าง
+ */
+export function ScoringButtons({
+  state,
+  online,
+  sendScore,
+}: {
+  state: StateMsg
+  online: boolean
+  sendScore: (action: ScoreAction) => boolean
+}) {
+  const accepted = state.you.color !== '' && (state.scoring?.accepted ?? []).includes(state.you.color)
+  return (
+    <>
+      <button type="button" className="btn mini score-btn" disabled={!online} onClick={() => sendScore('resume')}>
+        เล่นต่อ
+      </button>
+      <button
+        type="button"
+        className="btn mini pink score-btn"
+        disabled={!online || accepted}
+        onClick={() => sendScore('accept')}
+      >
+        {accepted ? 'ยืนยันแล้ว' : 'ยืนยันผล'}
+      </button>
     </>
   )
 }

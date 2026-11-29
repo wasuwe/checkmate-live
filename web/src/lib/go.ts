@@ -151,9 +151,13 @@ export interface GoScore {
   territory: Map<string, Color>
 }
 
-/** นับพื้นที่แบบเดียวกับเซิร์ฟเวอร์: หมากบนกระดาน + จุดว่างที่ล้อมไว้ฝ่ายเดียว ฝ่ายขาวบวกโคมิ */
-export function goScore(fen: string): GoScore {
+/**
+ * นับพื้นที่แบบเดียวกับเซิร์ฟเวอร์: หมากบนกระดาน + จุดว่างที่ล้อมไว้ฝ่ายเดียว ฝ่ายขาวบวกโคมิ
+ * `dead` คือหมากที่ถูกเลือกว่าตายในช่วงนับ ถูกยกออกก่อนนับ (จุดนั้นกลายเป็นพื้นที่ของฝ่ายที่ล้อม)
+ */
+export function goScore(fen: string, dead: string[] = []): GoScore {
   const { stones } = parseGo(fen)
+  for (const p of dead) stones.delete(p)
   const territory = new Map<string, Color>()
   const count: Record<Color, number> = { w: 0, b: 0 }
   for (const c of stones.values()) count[c]++

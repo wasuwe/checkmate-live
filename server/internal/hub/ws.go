@@ -129,6 +129,13 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 				move:   game.Move{From: msg.From, To: msg.To, Promo: msg.Promo},
 			})
 
+		case msgScore:
+			if room == nil {
+				client.Send(encodeError(errCodeNotJoined))
+				continue
+			}
+			room.post(event{kind: evScore, client: client, text: msg.Action, move: game.Move{From: msg.At, To: msg.At}})
+
 		case msgResign:
 			if room == nil {
 				client.Send(encodeError(errCodeNotJoined))

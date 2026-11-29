@@ -32,6 +32,7 @@ type serverMsg struct {
 	Check      string                     `json:"check"`
 	Count      *game.Count                `json:"count"`
 	Forced     bool                       `json:"forced"`
+	Scoring    *game.ScoringInfo          `json:"scoring"`
 	Lobby      *lobbyInfo                 `json:"lobby"`
 	CloseIn    int64                      `json:"closeIn"`
 	Rematch    []game.Color               `json:"rematch"`

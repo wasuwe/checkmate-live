@@ -174,11 +174,15 @@ export function countText(state: StateMsg): string {
   return `นับศักดิ์หมาก ${count.n}/${count.limit}${who}`
 }
 
-/** โกะระหว่างเล่น: พื้นที่ของสองฝ่ายถ้านับตอนนี้ เช่น "ถ้านับตอนนี้ ดำ 20 ขาว 15.5" หรือ '' */
+/**
+ * โกะระหว่างเล่น: พื้นที่ของสองฝ่ายถ้านับตอนนี้ เช่น "ถ้านับตอนนี้ ดำ 20 ขาว 15.5"
+ * ช่วงนับ: ผลตามหมากที่เลือกว่าตายแล้ว เช่น "นับได้ ดำ 41 ขาว 47.5" หรือ '' ถ้าไม่ใช่โกะที่กำลังเล่น
+ */
 export function goLiveText(state: StateMsg): string {
   if (gameOf(state) !== 'go' || state.status !== 'playing') return ''
-  const { black, white } = goScore(state.fen)
-  return `ถ้านับตอนนี้ ดำ ${formatPoints(black)} ขาว ${formatPoints(white)}`
+  const { black, white } = goScore(state.fen, state.scoring?.dead)
+  const head = state.scoring ? 'นับได้' : 'ถ้านับตอนนี้'
+  return `${head} ดำ ${formatPoints(black)} ขาว ${formatPoints(white)}`
 }
 
 /** ข้อความเตือนว่าต้องกิน (หมากฮอสบังคับกิน) แสดงเฉพาะกับผู้เล่นที่ถึงตา หรือ '' */
@@ -196,8 +200,15 @@ export function statusText(state: StateMsg): string {
       return resultText(state)
     case 'playing': {
       const you = state.you.color
+      if (gameOf(state) === 'go' && state.scoring) {
+        // ช่วงนับ: ทั้งสองฝ่ายเลือกหมากที่ตายแล้วยืนยันผล
+        const accepted = state.scoring.accepted
+        if (you === '') return 'กำลังนับ ผู้เล่นกำลังเลือกหมากที่ตาย'
+        if (accepted.includes(you)) return 'รอคู่แข่งยืนยันผล'
+        return accepted.length > 0 ? 'คู่แข่งยืนยันผลแล้ว' : 'กดหมากที่ตายแล้วยืนยันผล'
+      }
       if (gameOf(state) === 'go') {
-        // โกะ: วาง ไม่ใช่เดิน และบอกเมื่ออีกฝ่ายเพิ่งผ่าน (ผ่านต่ออีกตาเกมจะจบ)
+        // โกะ: วาง ไม่ใช่เดิน และบอกเมื่ออีกฝ่ายเพิ่งผ่าน (ผ่านต่ออีกตาเข้าช่วงนับ)
         const passed = state.lastMove?.from === 'pass'
         if (you === '') return passed ? `ฝ่าย${colorName(state.turn === 'w' ? 'b' : 'w')}ผ่าน ตาฝ่าย${colorName(state.turn)}วาง` : `ตาฝ่าย${colorName(state.turn)}วาง`
         if (you === state.turn) return passed ? 'คู่แข่งผ่าน ตาคุณวาง' : 'ตาคุณวาง'

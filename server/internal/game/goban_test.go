@@ -123,16 +123,102 @@ func TestGoTwoPassesScore(t *testing.T) {
 		t.Fatalf("score = %v / %v", b, w)
 	}
 	pass := Move{From: GoPass, To: GoPass}
-	if err := g.Move(pass); err != nil || g.Over() {
-		t.Fatalf("one pass ended the game: %v", err)
+	if err := g.Move(pass); err != nil || g.Scoring() {
+		t.Fatalf("one pass started scoring: %v", err)
 	}
-	if err := g.Move(pass); err != nil || !g.Over() {
-		t.Fatalf("two passes did not end the game: %v", err)
+	if err := g.Move(pass); err != nil || !g.Scoring() || g.Over() {
+		t.Fatalf("two passes did not start scoring: %v over=%v", err, g.Over())
+	}
+	// ยืนยันฝ่ายเดียวยังไม่จบ
+	if err := g.Accept(White); err != nil || g.Over() {
+		t.Fatalf("one acceptance ended the game: %v", err)
+	}
+	if err := g.Accept(Black); err != nil || !g.Over() {
+		t.Fatalf("both acceptances did not end the game: %v", err)
 	}
 	if res, reason := g.Result(); res != "1-0" || reason != ReasonScore {
 		t.Fatalf("result = %s %s", res, reason)
 	}
 	if pgn := g.PGN(); !strings.Contains(pgn, "RE[W+34.5]") || !strings.HasSuffix(pgn, ";B[];W[])") {
+		t.Fatalf("PGN = %s", pgn)
+	}
+}
+
+func TestGoDeadStonesAreRemovedBeforeCounting(t *testing.T) {
+	// ดำครองครึ่งล่าง ขาวมีหมากเม็ดเดียวที่ตายอยู่ในเขตดำ (b2) ขาวครองครึ่งบน
+	g := mustGo(t, "9/9/9/9/OOOOOOOOO/ooooooooo/9/1O7/9 b")
+	pass := Move{From: GoPass, To: GoPass}
+	_ = g.Move(pass)
+	_ = g.Move(pass)
+	if !g.Scoring() || g.Legal() != nil {
+		t.Fatal("scoring did not start, or placing is still listed")
+	}
+	// ระหว่างช่วงนับวางและผ่านไม่ได้
+	for _, m := range []Move{{From: "a1", To: "a1"}, pass} {
+		if err := g.Move(m); !errors.Is(err, ErrIllegalMove) {
+			t.Fatalf("%+v during scoring: %v", m, err)
+		}
+	}
+	if err := g.ToggleDead("e1"); !errors.Is(err, ErrIllegalMove) {
+		t.Fatalf("marking an empty point: %v", err)
+	}
+	_ = g.Accept(White)
+	if err := g.ToggleDead("b2"); err != nil {
+		t.Fatal(err)
+	}
+	// เปลี่ยนการเลือกแล้ว การยืนยันเดิมถูกล้าง
+	if info := g.ScoringState(); len(info.Accepted) != 0 || strings.Join(info.Dead, " ") != "b2" {
+		t.Fatalf("scoring state = %+v", info)
+	}
+	_ = g.Accept(Black)
+	_ = g.Accept(White)
+	if !g.Over() {
+		t.Fatal("game did not end")
+	}
+	// หมากที่ตายถูกยกออกเป็นเชลยของดำ ดำได้ 4 แถวล่าง 36 แต้ม ขาว 5 แถวบน 45 + 7.5
+	if f := strings.Fields(g.FEN()); f[0] != "9/9/9/9/OOOOOOOOO/ooooooooo/9/9/9" || f[3] != "1" {
+		t.Fatalf("FEN after counting = %s", g.FEN())
+	}
+	if b, w := g.Score(); b != 36 || w != 45+7.5 {
+		t.Fatalf("score = %v / %v", b, w)
+	}
+	// สลับกลุ่มเดิมอีกครั้งคือเอาการเลือกออก (ทดสอบในเกมใหม่)
+	g2 := mustGo(t, "9/9/9/9/9/9/9/1O7/oo7 b")
+	_ = g2.Move(pass)
+	_ = g2.Move(pass)
+	_ = g2.ToggleDead("a1") // กลุ่มดำ a1 b1 ทั้งกลุ่ม
+	if got := strings.Join(g2.ScoringState().Dead, " "); got != "a1 b1" {
+		t.Fatalf("dead after toggling a1 = %q", got)
+	}
+	_ = g2.ToggleDead("b1")
+	if got := len(g2.ScoringState().Dead); got != 0 {
+		t.Fatalf("toggling again left %d dead", got)
+	}
+}
+
+func TestGoResumeFromScoring(t *testing.T) {
+	g := NewGo()
+	place(t, g, "e5", "c3")
+	pass := Move{From: GoPass, To: GoPass}
+	_ = g.Move(pass) // ดำผ่าน
+	_ = g.Move(pass) // ขาวผ่าน
+	_ = g.ToggleDead("c3")
+	// ดำขอเล่นต่อ: ขาวได้วางก่อน การเลือกหมากตายหายไป
+	if err := g.Move(Move{From: GoResume, To: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if g.Scoring() || g.Turn() != White || len(goLegal(g)) == 0 {
+		t.Fatalf("after resume: scoring=%v turn=%s", g.Scoring(), g.Turn())
+	}
+	if err := g.Move(Move{From: GoResume, To: "b"}); !errors.Is(err, ErrIllegalMove) {
+		t.Fatalf("resume outside scoring: %v", err)
+	}
+	place(t, g, "g7")
+	again, err := ReplayVariant(VariantGo, g.Moves())
+	if err != nil || again.FEN() != g.FEN() {
+		t.Fatalf("replay with a resume differs: %v", err)
+	}
+	if pgn := g.PGN(); !strings.HasSuffix(pgn, ";B[ee];W[cg];B[];W[];W[gc])") {
 		t.Fatalf("PGN = %s", pgn)
 	}
 }
@@ -189,10 +275,32 @@ func TestGoBadFEN(t *testing.T) {
 // ไม่มีกลุ่มไหนบนกระดานที่ไม่มีลมหายใจ เกมจบภายใน goMaxPlies และเล่นซ้ำจากบันทึกได้ตำแหน่งเดิม
 func TestGoRandomPlayouts(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 8))
-	captures, passEnds := 0, 0
+	captures, passEnds, resumes := 0, 0, 0
 	for range 60 {
 		g := NewGo()
+		beforeCount := ""
 		for !g.Over() {
+			if g.Scoring() {
+				// ช่วงนับ: บางครั้งเล่นต่อ ไม่งั้นเลือกหมากตายสุ่มแล้วยืนยันทั้งสองฝ่าย
+				if rng.IntN(3) == 0 {
+					by := []Color{White, Black}[rng.IntN(2)]
+					if err := g.Move(Move{From: GoResume, To: string(by)}); err != nil || g.Turn() != by.Other() {
+						t.Fatalf("resume: %v", err)
+					}
+					resumes++
+					continue
+				}
+				beforeCount = g.FEN()
+				for i, p := range g.board {
+					if p != 0 && rng.IntN(25) == 0 {
+						_ = g.ToggleDead(goPointName(i))
+					}
+				}
+				_ = g.Accept(Black)
+				_ = g.Accept(White)
+				passEnds++
+				break
+			}
 			legal := goLegal(g)
 			// สุ่มทดสอบจุดที่ไม่อยู่ในรายการด้วย ต้องวางไม่ได้
 			probe := rng.IntN(goSize * goSize)
@@ -229,16 +337,19 @@ func TestGoRandomPlayouts(t *testing.T) {
 		if _, reason := g.Result(); reason != ReasonScore {
 			t.Fatalf("random game ended by %s", reason)
 		}
-		if g.passes >= 2 {
-			passEnds++
-		}
+		// หมากที่เลือกว่าตายไม่ใช่ตาเดิน การเล่นซ้ำจึงจบที่ช่วงนับ ตำแหน่งต้องตรงกับก่อนนับ
+		// (เกมที่ถูกตัดที่ goMaxPlies นับทันทีโดยไม่มีช่วงนับ ต้องได้ตำแหน่งเดียวกันทั้งหมด)
 		again, err := ReplayVariant(VariantGo, g.Moves())
-		if err != nil || again.FEN() != g.FEN() {
+		want := g.FEN()
+		if beforeCount != "" {
+			want = beforeCount
+		}
+		if err != nil || again.FEN() != want {
 			t.Fatalf("replay differs: %v", err)
 		}
 	}
-	t.Logf("go: captures %d, ended by two passes %d of 60", captures, passEnds)
-	if captures == 0 || passEnds == 0 {
-		t.Error("random games did not cover captures and two-pass endings")
+	t.Logf("go: captures %d, counted after two passes %d of 60, resumes %d", captures, passEnds, resumes)
+	if captures == 0 || passEnds == 0 || resumes == 0 {
+		t.Error("random games did not cover captures, counting and resuming")
 	}
 }
