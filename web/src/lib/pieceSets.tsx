@@ -369,6 +369,18 @@ export function withActive(prefs: SetPrefs, slot: number): SetPrefs {
   return slot >= 0 && slot < prefs.slots.length ? { ...prefs, active: slot } : prefs
 }
 
+/**
+ * ใช้ชุดนี้ (ป็อปอัปเลือกชุดในห้องรอ): ชุดที่เก็บไว้แล้วแค่สลับไปใช้ช่องนั้น ชุดใหม่เพิ่มเป็นช่องใหม่ถ้ายังไม่ครบห้าช่อง
+ * ถ้าครบแล้วใส่แทนชุดในช่องที่กำลังใช้ ชุดที่เก็บไว้ช่องอื่นจึงไม่หาย
+ */
+export function withChosenSet(prefs: SetPrefs, setId: string): SetPrefs {
+  const id = setById(setId).id
+  const saved = prefs.slots.indexOf(id)
+  if (saved >= 0) return withActive(prefs, saved)
+  if (prefs.slots.length < MAX_SLOTS) return { slots: [...prefs.slots, id], active: prefs.slots.length }
+  return withSlot(prefs, prefs.active, id)
+}
+
 const STORAGE_KEY = 'checkmate.sets'
 const listeners = new Set<() => void>()
 let current: SetPrefs | null = null

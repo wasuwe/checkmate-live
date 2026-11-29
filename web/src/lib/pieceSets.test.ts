@@ -11,6 +11,7 @@ import {
   squareStyle,
   withActive,
   withAddedSlot,
+  withChosenSet,
   withoutSlot,
   withSlot,
 } from './pieceSets'
@@ -141,5 +142,15 @@ describe('saved set slots', () => {
   test('active slot must exist', () => {
     expect(withActive(DEFAULT_PREFS, 2).active).toBe(2)
     expect(withActive(DEFAULT_PREFS, 3)).toBe(DEFAULT_PREFS)
+  })
+
+  test('choosing a set from the picker keeps the saved sets', () => {
+    // ชุดที่เก็บไว้แล้ว: แค่สลับช่อง
+    expect(withChosenSet(DEFAULT_PREFS, 'cocoa')).toEqual({ slots: ['sky', 'mint', 'cocoa'], active: 2 })
+    // ชุดใหม่และยังมีช่องว่าง: เพิ่มช่องใหม่แล้วใช้ช่องนั้น
+    expect(withChosenSet(DEFAULT_PREFS, 'honey')).toEqual({ slots: ['sky', 'mint', 'cocoa', 'honey'], active: 3 })
+    // ช่องเต็ม: ใส่แทนชุดในช่องที่ใช้อยู่
+    const full = { slots: ['sky', 'mint', 'cocoa', 'honey', 'lemon'], active: 1 }
+    expect(withChosenSet(full, 'grape')).toEqual({ slots: ['sky', 'grape', 'cocoa', 'honey', 'lemon'], active: 1 })
   })
 })
