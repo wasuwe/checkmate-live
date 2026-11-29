@@ -1944,6 +1944,104 @@ body:has(.home)::before {
   container-type: inline-size;
 }
 
+/* ---------- กระดานโกะ (GoBoard) ---------- */
+/* พื้นไม้สีน้ำผึ้ง เส้นน้ำตาลเข้ม หมากวางบนจุดตัด กรอบทองเดียวกับกระดานเกมอื่น */
+
+.go-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.go-wood {
+  fill: #e7c48a;
+}
+
+.go-line line {
+  stroke: #6b4a22;
+  stroke-width: 0.32;
+  stroke-linecap: square;
+}
+
+.go-star {
+  fill: #6b4a22;
+}
+
+.go-coord text {
+  fill: #8a5a1e;
+  font-family: var(--font-body);
+  font-size: 2.6px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.go-stone-body {
+  stroke: #2b2a33;
+  stroke-width: 0.45;
+}
+
+/* หมากที่เพิ่งวาง: หล่นลงกระดานแล้วเด้งนิดเดียว */
+.go-stone {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: goDrop 0.28s var(--bounce) both;
+}
+
+.go-stone.pending {
+  opacity: 0.75;
+}
+
+@keyframes goDrop {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* เครื่องหมายบนหมากเม็ดล่าสุด: วงทองบนหมากดำ วงน้ำตาลบนหมากขาว */
+.go-last {
+  fill: none;
+  stroke-width: 0.9;
+}
+
+.go-last.b {
+  stroke: #f2c14e;
+}
+
+.go-last.w {
+  stroke: #b5762b;
+}
+
+.go-ghost {
+  opacity: 0.45;
+  stroke: #2b2a33;
+  stroke-width: 0.35;
+  pointer-events: none;
+}
+
+.go-hit {
+  fill: transparent;
+}
+
+.go-hit.can {
+  cursor: pointer;
+}
+
+.go-territory {
+  stroke: #2b2a33;
+  stroke-width: 0.3;
+  opacity: 0.85;
+}
+
+/* ตัวอย่างในหน้ากติกา */
+.mini-board.go-example {
+  display: block;
+  width: clamp(84px, 26vw, 110px);
+  flex: none;
+  border: none;
+}
+
 /* กระดานอยู่ในกรอบโค้ง ส่วนเอฟเฟกต์ลอยออกนอกกรอบได้ */
 .board-clip {
   width: 100%;
@@ -5242,19 +5340,19 @@ a.cb-card:focus-visible {
   --game-w: clamp(120px, (100dvh - 380px) / 1.7, 250px);
 }
 
-/* จอกว้าง: สี่ช่องในแถวเดียว */
+/* จอกว้าง: ทุกเกม (ห้าช่อง) ในแถวเดียว */
 @media (min-width: 900px) {
   .screen.medium.play {
     max-width: 1080px;
-    --game-w: clamp(150px, (100dvh - 330px) / 0.9, 250px);
+    --game-w: clamp(150px, (100dvh - 330px) / 0.9, 220px);
   }
 
   .screen.play .game-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
-/* มือถือแนวนอน: สี่ช่องในแถวเดียว เหลือแค่ภาพกับชื่อเกม */
+/* มือถือแนวนอน: ทุกเกมในแถวเดียว เหลือแค่ภาพกับชื่อเกม */
 @media (min-width: 600px) and (max-height: 520px) {
   .screen.medium.play {
     max-width: 900px;
@@ -5267,7 +5365,7 @@ a.cb-card:focus-visible {
   }
 
   .screen.play .game-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
   }
 

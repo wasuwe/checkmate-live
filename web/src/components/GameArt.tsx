@@ -12,6 +12,7 @@ const GAME_ART: Record<string, { src: string; tint: string }> = {
   makruk: { src: '/cards/pieces-makruk.webp', tint: '#C58A2E' },
   checkers: { src: '/cards/pieces-checkers.webp', tint: '#3E9160' },
   neeb: { src: '/cards/pieces-neeb.webp', tint: '#7D58B5' },
+  go: { src: '/cards/pieces-go.webp', tint: '#B07A3A' },
 }
 
 /** เกมที่ยังไม่มีไฟล์ภาพ: ตัวหมากของเกมนั้นสองสีที่วาดในโค้ด */
@@ -20,6 +21,7 @@ const GAME_PIECES: Record<string, { set: string; piece: Kind; tint: string }> = 
   makruk: { set: 'honey', piece: 'R', tint: '#C58A2E' },
   checkers: { set: 'mint', piece: 'H', tint: '#3E9160' },
   neeb: { set: 'lavender', piece: 'O', tint: '#7D58B5' },
+  go: { set: 'classic', piece: 'O', tint: '#B07A3A' },
 }
 
 export function GameArt({ game }: { game: string }) {

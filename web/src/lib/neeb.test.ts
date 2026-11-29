@@ -73,8 +73,8 @@ describe('neeb move helpers, games list and rules', () => {
     expect(boardPosition('neeb', NEEB_START)).toHaveProperty('h8')
   })
 
-  test('all four games are playable and none is marked as coming soon', () => {
-    expect(PLAYABLE).toEqual(['chess', 'makruk', 'checkers', 'neeb'])
+  test('all five games are playable and none is marked as coming soon', () => {
+    expect(PLAYABLE).toEqual(['chess', 'makruk', 'checkers', 'neeb', 'go'])
     expect(GAMES.map((g) => g.id)).toEqual(PLAYABLE)
     expect(GAMES.some((g) => g.soon)).toBe(false)
     expect(gameName('neeb')).toBe('หมากหนีบ')
