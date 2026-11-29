@@ -26,6 +26,8 @@ const (
 	msgRematch  = "rematch"
 	msgPing     = "ping"
 	msgTakeover = "takeover"
+	// msgScore คือการกระทำในช่วงนับของโกะ: action = "mark" (สลับหมากที่จุด at ว่าตาย/เป็น) "accept" หรือ "resume"
+	msgScore = "score"
 )
 
 // inbound คือข้อความขาเข้าทุกชนิดรวมกัน field ที่ไม่รู้จักจะถูกปฏิเสธ
@@ -42,12 +44,15 @@ type inbound struct {
 	Ready  *bool  `json:"ready,omitempty"`
 	Set    string `json:"set,omitempty"`
 	Device string `json:"device,omitempty"`
+	Action string `json:"action,omitempty"`
+	At     string `json:"at,omitempty"`
 }
 
 var (
 	errBadMessage = errors.New("bad message")
 
-	squareRe = regexp.MustCompile(`^[a-h][1-8]$`)
+	// ช่องของกระดาน 8×8 หรือจุดบนกระดานโกะ 9×9 (a1–i9) หรือ "pass" (ผ่านของโกะ) กติกาของแต่ละเกมตรวจอีกชั้นว่าใช้ได้ไหม
+	squareRe = regexp.MustCompile(`^(?:[a-i][1-9]|pass)$`)
 	promoRe  = regexp.MustCompile(`^[qrbn]?$`)
 	// รหัสชุดหมากรุกที่ผู้เล่นเลือก หน้าเว็บเป็นผู้รู้ว่ารหัสไหนคือชุดอะไร (รหัสที่ไม่รู้จักใช้ชุดของผู้ดูแทน)
 	setIDRe = regexp.MustCompile(`^[a-z0-9-]{1,24}$`)
@@ -88,6 +93,8 @@ func decodeInbound(data []byte) (inbound, error) {
 		allowed.Ready = m.Ready
 	case msgSet:
 		allowed.Set = m.Set
+	case msgScore:
+		allowed.Action, allowed.At = m.Action, m.At
 	}
 	if m != allowed {
 		return inbound{}, errBadMessage
@@ -106,6 +113,19 @@ func decodeInbound(data []byte) (inbound, error) {
 	case msgMove:
 		if m.Ply == nil || *m.Ply < 0 ||
 			!squareRe.MatchString(m.From) || !squareRe.MatchString(m.To) || !promoRe.MatchString(m.Promo) {
+			return inbound{}, errBadMessage
+		}
+	case msgScore:
+		switch m.Action {
+		case scoreMark:
+			if !squareRe.MatchString(m.At) || m.At == game.GoPass {
+				return inbound{}, errBadMessage
+			}
+		case scoreAccept, scoreResume:
+			if m.At != "" {
+				return inbound{}, errBadMessage
+			}
+		default:
 			return inbound{}, errBadMessage
 		}
 	case msgPing:
@@ -276,7 +296,7 @@ type stateMsg struct {
 	Type   string `json:"type"` // "state"
 	Room   string `json:"room"`
 	Status Status `json:"status"`
-	// Game คือชนิดของเกม ("chess", "makruk", "checkers", "neeb")
+	// Game คือชนิดของเกม ("chess", "makruk", "checkers", "neeb", "go")
 	Game     game.Variant               `json:"game"`
 	FEN      string                     `json:"fen"`
 	Turn     game.Color                 `json:"turn"`
@@ -298,6 +318,8 @@ type stateMsg struct {
 	Count *game.Count         `json:"count,omitempty"`
 	// Forced คือฝ่ายที่ถึงตาต้องกิน (หมากฮอสบังคับกิน)
 	Forced bool `json:"forced,omitempty"`
+	// Scoring คือช่วงนับของโกะ (ผ่านติดกันสองตาแล้ว): หมากที่ถูกเลือกว่าตาย และฝ่ายที่ยืนยันผลแล้ว
+	Scoring *game.ScoringInfo `json:"scoring,omitempty"`
 	// Spectators คือผู้ชมที่กำลังเปิดห้องอยู่ (สูงสุด maxSpectatorsListed คน) และ Watching คือจำนวนผู้ชมทั้งหมด
 	Spectators []spectatorInfo `json:"spectators,omitempty"`
 	Watching   int             `json:"watching,omitempty"`
@@ -333,3 +355,10 @@ var movedMsg = mustJSON(struct {
 func encodeError(code string) []byte {
 	return mustJSON(errorMsg{Type: "error", Code: code})
 }
+
+// การกระทำในช่วงนับของโกะ (ข้อความ score)
+const (
+	scoreMark   = "mark"
+	scoreAccept = "accept"
+	scoreResume = "resume"
+)

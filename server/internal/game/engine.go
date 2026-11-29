@@ -10,6 +10,7 @@ const (
 	VariantMakruk   Variant = "makruk"
 	VariantCheckers Variant = "checkers"
 	VariantNeeb     Variant = "neeb"
+	VariantGo       Variant = "go"
 )
 
 // ParseVariant แปลงชื่อเกมจากภายนอก ค่าว่างคือหมากรุกสากล (ห้องที่สร้างก่อนมีหลายเกม)
@@ -23,6 +24,8 @@ func ParseVariant(s string) (Variant, bool) {
 		return VariantCheckers, true
 	case VariantNeeb:
 		return VariantNeeb, true
+	case VariantGo:
+		return VariantGo, true
 	}
 	return "", false
 }
@@ -77,6 +80,8 @@ func NewVariant(v Variant) Engine {
 		return NewCheckers()
 	case VariantNeeb:
 		return NewNeeb()
+	case VariantGo:
+		return NewGo()
 	}
 	return New()
 }

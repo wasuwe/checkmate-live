@@ -17,10 +17,11 @@ export const GAMES: GameType[] = [
   { id: 'makruk', name: 'หมากรุกไทย', desc: 'หมากรุกแบบไทย เบี้ยตั้งที่แถวสาม', glyph: '♜', bg: '#D3EADF', soon: false },
   { id: 'checkers', name: 'หมากฮอส', desc: 'เดินทแยง กินข้ามหัว เข้าฝั่งได้เป็นฮอส', glyph: '●', bg: '#DED8F5', soon: false },
   { id: 'neeb', name: 'หมากหนีบ', desc: 'เดินแบบเรือ หนีบหมากอีกฝ่ายไว้ตรงกลางแล้วกิน', glyph: '◎', bg: '#D5E6F5', soon: false },
+  { id: 'go', name: 'โกะ', desc: 'ผลัดกันวางหมากล้อมพื้นที่ ใครครองพื้นที่มากกว่าชนะ', glyph: '●', bg: '#F1E1C2', soon: false },
 ]
 
 /** เกมที่เล่นได้จริง (มีกติกาฝั่งเซิร์ฟเวอร์และหน้ากฎ) */
-export const PLAYABLE: GameId[] = ['chess', 'makruk', 'checkers', 'neeb']
+export const PLAYABLE: GameId[] = ['chess', 'makruk', 'checkers', 'neeb', 'go']
 
 export function isGameId(value: unknown): value is GameId {
   return PLAYABLE.includes(value as GameId)

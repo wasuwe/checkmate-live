@@ -6,6 +6,7 @@ import {
   type ChatItem,
   type ClientMsg,
   type Promo,
+  type ScoreAction,
   type StateMsg,
 } from './protocol'
 import { deviceId } from './device'
@@ -232,6 +233,13 @@ export class GameSocket {
   sendResign(): boolean {
     if (!this.ws || this.ws.readyState !== OPEN) return false
     this.send(this.ws, { type: 'resign' })
+    return true
+  }
+
+  /** ช่วงนับของโกะ: เลือกหมากตาย (at = จุด) ยืนยันผล หรือขอเล่นต่อ เซิร์ฟเวอร์ตรวจว่าทำได้ไหม */
+  sendScore(action: ScoreAction, at?: string): boolean {
+    if (!this.snapshot.state || !this.ws || this.ws.readyState !== OPEN) return false
+    this.send(this.ws, at ? { type: 'score', action, at } : { type: 'score', action })
     return true
   }
 
