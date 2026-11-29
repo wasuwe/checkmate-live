@@ -1944,6 +1944,18 @@ body:has(.home)::before {
   container-type: inline-size;
 }
 
+/* byo-yomi: จำนวนช่วงที่เหลือต่อท้ายเวลา และเวลาในช่วงเป็นสีส้ม */
+.clock-periods {
+  margin-left: 3px;
+  font-size: 0.6em;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.clock-time.in-period {
+  color: #c2571a;
+}
+
 /* ---------- กระดานโกะ (GoBoard) ---------- */
 /* พื้นไม้สีน้ำผึ้ง เส้นน้ำตาลเข้ม หมากวางบนจุดตัด กรอบทองเดียวกับกระดานเกมอื่น */
 
