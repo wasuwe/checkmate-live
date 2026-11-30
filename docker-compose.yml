@@ -1,26 +1,36 @@
-# ไฟล์นี้เป็นของแผน VPS เดิม ไม่ได้ใช้กับ Fly.io (ระบบจริงใช้ fly.toml ดู DESIGN.md หัวข้อ 6)
-# เก็บไว้เผื่อย้ายไปรันบนเครื่องของตัวเอง
+# Run CheckMate Live on your own machine:
 #
-# วางไฟล์นี้ไว้ที่ /opt/chess บน VPS คู่กับไฟล์ .env
-# .env ตัวอย่าง:
+#   docker compose up --build
+#   open http://localhost:8080
+#
+# With no settings the server runs in guest-only mode: no database and no accounts,
+# but every game, the clock, chat, spectators and reconnects work.
+# To enable accounts and saved games, copy the variables below into a .env file
+# next to this one (see DESIGN.md section 6 for the full list):
+#
 #   DATABASE_URL=postgresql://postgres.[ref]:[password]@[pooler-host]:5432/postgres
 #   SUPABASE_JWKS_URL=https://[ref].supabase.co/auth/v1/.well-known/jwks.json
-#   ALLOWED_ORIGINS=https://chess.example.com
-#   STATIC_DIR=/app/web
+#   GUEST_SECRET=<long random string>
+#
+# The live site runs on Fly.io from the same Dockerfile (see fly.toml).
 
 services:
   app:
-    image: ghcr.io/wasuwe/checkmate-live:latest
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    image: checkmate-live:local
     restart: unless-stopped
-    env_file: .env
+    environment:
+      STATIC_DIR: /app/web
+    env_file:
+      - path: .env
+        required: false
     ports:
-      - "127.0.0.1:8080:8080"          # เปิดเฉพาะในเครื่อง ให้ Caddy เป็นตัวรับ HTTPS
+      - "127.0.0.1:8080:8080"
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
