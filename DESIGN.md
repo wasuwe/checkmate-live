@@ -1,60 +1,60 @@
-# เกมหมากรุกสากลออนไลน์ — สรุปการออกแบบระบบ
+# Online International Chess Game — System Design Summary
 
-เกมหมากรุกแบบ 2D เล่นบนเว็บ สร้างได้หลายห้อง แต่ละห้องมีผู้เล่น 2 คน และให้คนอื่นเข้าดูได้ ออกแบบให้เป็นระบบขนาดเล็ก ดูแลง่าย และขยายต่อได้
+A 2D chess game played in the browser. Users can create many rooms; each room has 2 players and others can join to watch. It is designed to be a small system that is easy to maintain and can be extended later.
 
 ---
 
 ## 1. Tech Stack
 
-| ส่วน | เทคโนโลยี | เหตุผล |
+| Part | Technology | Reason |
 |---|---|---|
-| Frontend | React + Vite | เร็ว ง่าย มีตัวอย่างและคนใช้เยอะ |
-| กระดาน | `react-chessboard` (MIT) | ลากวางหมากได้ทันที license ไม่มีปัญหา |
-| กติกาฝั่งหน้าเว็บ | `chess.js` | ใช้แค่ไฮไลต์ช่องที่เดินได้ |
-| Backend | Go + `net/http` | binary ไฟล์เดียว ใช้ RAM น้อย deploy ง่าย |
-| Realtime | `github.com/coder/websocket` | ใช้ context ได้ รองรับการเขียนพร้อมกัน ยังมีคนดูแล |
-| กติกาฝั่งเซิร์ฟเวอร์ | `github.com/corentings/chess/v2` | ตรวจตาเดิน รุกจน PGN/FEN |
-| Database | Supabase (PostgreSQL) | Postgres มาตรฐาน พร้อม Auth ในตัว |
-| DB Driver | `pgx` + `sqlc` | เร็ว type-safe กัน SQL injection |
-| Auth | Supabase Auth (JWT) | ไม่ต้องเขียนระบบสมาชิกเอง |
-| Deploy | Docker + Fly.io (เครื่องเดียว สิงคโปร์) | HTTPS อัตโนมัติ รองรับ WebSocket ไม่ต้องดูแลเซิร์ฟเวอร์เอง |
-| CI/CD | GitHub Actions + GHCR | ทดสอบ → build image → deploy อัตโนมัติ |
+| Frontend | React + Vite | Fast, simple, lots of examples and users |
+| Board | `react-chessboard` (MIT) | Drag-and-drop pieces out of the box, no license issues |
+| Client-side rules | `chess.js` | Used only to highlight legal squares |
+| Backend | Go + `net/http` | Single binary, low RAM use, easy to deploy |
+| Realtime | `github.com/coder/websocket` | Context-aware, supports concurrent writes, still maintained |
+| Server-side rules | `github.com/corentings/chess/v2` | Validates moves, checkmate, PGN/FEN |
+| Database | Supabase (PostgreSQL) | Standard Postgres with built-in Auth |
+| DB Driver | `pgx` + `sqlc` | Fast, type-safe, prevents SQL injection |
+| Auth | Supabase Auth (JWT) | No need to build our own account system |
+| Deploy | Docker + Fly.io (single machine, Singapore) | Automatic HTTPS, supports WebSocket, no server to manage ourselves |
+| CI/CD | GitHub Actions + GHCR | Test → build image → deploy automatically |
 
-### ทางเลือก Frontend ที่พิจารณาแล้ว
+### Frontend options considered
 
-| ตัวเลือก | ข้อดี | ข้อเสีย |
+| Option | Pros | Cons |
 |---|---|---|
-| **React + Vite (เลือก)** | ไลบรารีกระดานดี เป็น MIT คอมมูนิตี้ใหญ่ | bundle ใหญ่กว่า Svelte เล็กน้อย |
-| Next.js | SSR/SEO ดี | ซับซ้อนเกินจำเป็นเพราะมี Go เป็น backend แล้ว |
-| Vue 3 + Vite | เรียนง่าย | ไลบรารีกระดานน้อย และ `vue3-chessboard` ติด GPL |
-| Svelte 5 | เบาและเร็วที่สุด | ไม่มีกระดานสำเร็จรูปที่ดีนัก |
-| Vanilla + chessground | กระดานระดับ Lichess | license GPL-3.0 และต้องทำ UI ส่วนอื่นเองทั้งหมด |
-| HTMX + Go template | เขียน Go อย่างเดียว | ไม่เหมาะกับการลากวางแบบ realtime |
+| **React + Vite (chosen)** | Good board library, MIT, large community | Bundle slightly larger than Svelte |
+| Next.js | Good SSR/SEO | More complex than needed since Go is already the backend |
+| Vue 3 + Vite | Easy to learn | Few board libraries, and `vue3-chessboard` is GPL |
+| Svelte 5 | Lightest and fastest | No good ready-made board |
+| Vanilla + chessground | Lichess-grade board | GPL-3.0 license, and all other UI must be built by hand |
+| HTMX + Go template | Write only Go | Not suited to realtime drag-and-drop |
 
 ---
 
-## 2. สถาปัตยกรรม
+## 2. Architecture
 
 ```
 [React] ──login──▶ [Supabase Auth] ──JWT──┐
    │                                      │
-   └──── WSS (ส่ง JWT เป็นข้อความแรก) ────▶ [Go Server] ──▶ [Supabase Postgres]
+   └──── WSS (JWT sent as first message) ────▶ [Go Server] ──▶ [Supabase Postgres]
                                           Hub → Room goroutines
 ```
 
-- **Hub:** เก็บ `map[roomID]*Room` แล้วส่งข้อความต่อไปยังห้องที่ถูกต้อง
-- **Room:** 1 ห้อง = 1 goroutine รับข้อความผ่าน channel ทีละข้อความ จึงไม่ต้องใช้ mutex และไม่เกิด race
-- **Connection:** ใช้ 2 goroutine ต่อ connection ตัวหนึ่งอ่าน (read pump) อีกตัวเขียน (write pump)
-- **State:** เกมที่กำลังเล่นเก็บใน memory แล้วบันทึกลง DB ตอนจบเกม (หรือเป็นระยะเผื่อเซิร์ฟเวอร์ล่ม)
-- **ขยายภายหลัง:** ถ้าต้องใช้หลายเซิร์ฟเวอร์ ค่อยเพิ่ม Redis ไว้เก็บ state และ pub/sub
+- **Hub:** holds `map[roomID]*Room` and forwards messages to the right room
+- **Room:** 1 room = 1 goroutine that receives messages through a channel one at a time, so no mutex is needed and there are no races
+- **Connection:** 2 goroutines per connection, one reading (read pump) and one writing (write pump)
+- **State:** games in progress are kept in memory and saved to the DB when the game ends (or periodically, in case the server crashes)
+- **Scaling later:** if multiple servers are needed, add Redis for state and pub/sub
 
-### โครงสร้างโปรเจกต์
+### Project structure
 
 ```
 /server
   /cmd/server/main.go
   /internal/hub      → Hub, Room (game loop)
-  /internal/game     → wrapper ของ chess lib + นาฬิกา
+  /internal/game     → wrapper around the chess lib + clock
   /internal/store    → DB (users, games)
 /web                 → React + Vite
 /.github/workflows/ci.yml
@@ -62,7 +62,7 @@ Dockerfile
 docker-compose.yml
 ```
 
-### รูปแบบข้อความ WebSocket (JSON)
+### WebSocket message format (JSON)
 
 ```json
 // Client → Server
@@ -77,464 +77,464 @@ docker-compose.yml
 {"type":"auth_ok","userId":"..."}
 {"type":"state","room":"<roomId>","status":"playing","fen":"...","turn":"b","ply":13,
  "lastMove":{"from":"e2","to":"e4"},
- "players":{"w":{"connected":true,"name":"น้ำผึ้ง","avatar":"<รหัสรูป>"},"b":{"connected":true,"guest":true}},
+ "players":{"w":{"connected":true,"name":"น้ำผึ้ง","avatar":"<image id>"},"b":{"connected":true,"guest":true}},
  "you":{"role":"player","color":"w"},
  "tc":"5+3","clock":{"w":295000,"b":300000,"running":"b"},
  "game":"chess"}
 {"type":"chat","id":7,"sender":"u1","from":"w","text":"gg","at":1795650000000,"mine":false}
 {"type":"report_ok","id":7}
-{"type":"chat_history","messages":[ ...ข้อความแชทล่าสุดไม่เกิน 50 ข้อความ... ]}
+{"type":"chat_history","messages":[ ...latest chat messages, at most 50... ]}
 {"type":"game_over","result":"0-1","reason":"resign"}
 {"type":"error","code":"not_your_turn"}
 ```
 
-- `state` คือภาพรวมทั้งห้อง ส่งทุกครั้งที่มีอะไรเปลี่ยน client ที่เพิ่งเข้าหรือ reconnect ใช้ข้อความเดียววาดหน้าจอได้ครบ
-- `status` เป็น `waiting` / `playing` / `finished` เมื่อจบเกม `state` จะมี `result` และ `reason` ด้วย
-- `you.role` เป็น `player` หรือ `spectator` (แต่ละคนได้ค่าของตัวเอง)
-- `ply` ใน `move` ต้องเท่ากับ `ply` ล่าสุดใน `state` ไม่งั้นได้ `stale_move`
-- ผู้เล่นที่หลุดระหว่างเกมจะมี `"connected":false,"graceLeft":<วินาที>` ใน `players` ถ้าไม่กลับมาทันจะแพ้ด้วย `abandon` ผู้เล่นที่ยังมีแท็บอื่นเปิดอยู่ถือว่ายังอยู่
-- `players` มี `name` และ `avatar` (รหัสรูป เปิดดูที่ `/api/avatars/<รหัส>`) ถ้าผู้เล่นตั้งโปรไฟล์ไว้ และ `guest: true` ถ้าไม่ได้ login ไม่มีการส่ง user ID หรืออีเมลของคู่แข่ง ค่าเหล่านี้อ่าน ณ ตอนที่ผู้เล่นเชื่อมต่อ
-- `resign` ไม่มี field อื่น ผู้แพ้คือเจ้าของ connection เสมอ
-- หน้าเว็บปิด socket เองเมื่อออกจากหน้า (`pagehide`) เพราะเบราว์เซอร์อาจเก็บหน้าไว้ใน back/forward cache โดย socket ยังเปิดอยู่
-- `clock` เป็นมิลลิวินาทีที่เหลือ ณ ตอนส่ง และ `running` คือฝั่งที่นาฬิกากำลังเดิน (`""` = หยุด) หน้าเว็บนับต่อเองเพื่อแสดงผลเท่านั้น
-- นาฬิกาเริ่มเดินเมื่อผู้เล่นครบสองคน หักเวลาเมื่อเดินตาที่ถูกกติกา แล้วบวก increment หมดเวลาแพ้ด้วย `timeout`
-- แชท: ข้อความ 1–200 ตัวอักษร ห้ามอักขระควบคุม ส่งได้ทั้งผู้เล่นและผู้ชม (`from` เป็น `""` ถ้าเป็นผู้ชม) จำกัดคนละ 5 ข้อความรัว จากนั้น 1 ข้อความต่อ 2 วินาที เกินได้ error `chat_rate_limited`
-- `sender` ในแชทคือเลขประจำตัวในห้องของผู้ส่ง (ไม่ใช่ user ID) หน้าเว็บใช้ซ่อนข้อความทั้งหมดของคนเดียวกัน การซ่อนมีผลเฉพาะจอของคนที่กด
-- `report` รายงานข้อความแชทด้วย `id` เซิร์ฟเวอร์หาผู้ส่งและเนื้อความเองจากประวัติของห้อง รายงานข้อความของตัวเองหรือข้อความที่ไม่มีจะไม่เกิดอะไร คนละ 3 ครั้งรัว จากนั้น 1 ครั้งต่อ 20 วินาที
-- เกินโควตาข้อความของ connection ได้ error `rate_limited` และข้อความนั้นถูกทิ้ง ผู้ใช้ที่เปิด connection เกินจำนวนได้ `too_many_connections` แล้วถูกตัด
-- ทุกชนิดข้อความขาเข้ารับเฉพาะ field ของชนิดนั้น field ของชนิดอื่นที่ปนมาถูกปฏิเสธ
+- `state` is a snapshot of the whole room, sent every time anything changes. A client that just joined or reconnected can draw the full screen from this one message
+- `status` is `waiting` / `playing` / `finished`. When the game ends, `state` also has `result` and `reason`
+- `you.role` is `player` or `spectator` (each person gets their own value)
+- `ply` in `move` must equal the latest `ply` in `state`, otherwise the reply is `stale_move`
+- A player who disconnects mid-game has `"connected":false,"graceLeft":<seconds>` in `players`. If they do not return in time they lose by `abandon`. A player who still has another tab open counts as present
+- `players` has `name` and `avatar` (an image id, viewable at `/api/avatars/<id>`) if the player has set up a profile, and `guest: true` if not logged in. The opponent's user ID or email is never sent. These values are read at the time the player connects
+- `resign` has no other fields. The loser is always the owner of the connection
+- The web page closes the socket itself when leaving the page (`pagehide`), because the browser may keep the page in the back/forward cache with the socket still open
+- `clock` is the milliseconds remaining at send time, and `running` is the side whose clock is running (`""` = stopped). The web page keeps counting on its own for display only
+- The clock starts when both players are present. Time is deducted when a legal move is made, then the increment is added. Running out of time loses by `timeout`
+- Chat: messages are 1–200 characters, no control characters. Both players and spectators can send (`from` is `""` for a spectator). Limit is a burst of 5 messages per person, then 1 message per 2 seconds; exceeding it gives the error `chat_rate_limited`
+- `sender` in chat is the sender's per-room number (not the user ID). The web page uses it to hide all messages from the same person. Hiding only affects the screen of the person who clicked
+- `report` reports a chat message by `id`. The server looks up the sender and the text itself from the room's history. Reporting your own message or a message that does not exist does nothing. A burst of 3 per person, then 1 per 20 seconds
+- Exceeding a connection's message quota gives the error `rate_limited` and that message is dropped. A user who opens too many connections gets `too_many_connections` and is disconnected
+- Each incoming message type accepts only its own fields. Fields belonging to other types mixed in are rejected
 
 ### HTTP API
 
-| Method | Path | หน้าที่ |
+| Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/guest` | ออกตัวตนชั่วคราว คืน `{userId, token}` (ใช้จนกว่าจะมี Supabase Auth) |
-| `POST` | `/api/rooms` | สร้างห้อง ต้องส่ง `Authorization: Bearer <token>` body `{"timeControl":"5+3","game":"makruk"}` (ไม่บังคับทั้งคู่ ค่าเริ่มต้น `10+0` และ `chess`; เวลารับ 1–60 นาที + 0–60 วินาที หรือ `none` = ไม่จับเวลา; เกมรับ `chess` / `makruk` / `checkers` / `neeb`) คืน `{roomId}` |
-| `GET` | `/api/profile` | โปรไฟล์ของผู้เรียก คืน `{name, avatar}` ต้องเป็นบัญชีที่ login (guest ได้ 403 `account_required`) |
-| `PUT` | `/api/profile` | ตั้งชื่อที่แสดง body `{"name":"..."}` ชื่อว่าง = ลบชื่อ |
-| `PUT` | `/api/profile/avatar` | อัปโหลดรูป body เป็นไฟล์ JPEG หรือ PNG ไม่เกิน 256 KB และ 512×512 พิกเซล |
-| `DELETE` | `/api/profile/avatar` | ลบรูป |
-| `GET` | `/api/avatars/{id}` | ไฟล์รูป ไม่ต้อง login |
-| `GET` | `/api/admin/users` | รายชื่อสมาชิกทั้งหมดพร้อมสถิติและสถานะตอนนี้ เฉพาะ admin (ดู "หน้าดูสมาชิก") |
-| `GET` | `/api/admin/users/{id}` | สถิติแยกตามเกม คู่แข่ง และเกมล่าสุดของสมาชิกหนึ่งคน เฉพาะ admin |
+| `POST` | `/api/guest` | Issues a temporary identity, returns `{userId, token}` (used until Supabase Auth is in place) |
+| `POST` | `/api/rooms` | Creates a room. Requires `Authorization: Bearer <token>`, body `{"timeControl":"5+3","game":"makruk"}` (both optional, defaults `10+0` and `chess`; time accepts 1–60 minutes + 0–60 seconds or `none` = untimed; game accepts `chess` / `makruk` / `checkers` / `neeb`). Returns `{roomId}` |
+| `GET` | `/api/profile` | The caller's profile, returns `{name, avatar}`. Must be a logged-in account (guests get 403 `account_required`) |
+| `PUT` | `/api/profile` | Sets the display name, body `{"name":"..."}`. Empty name = remove the name |
+| `PUT` | `/api/profile/avatar` | Uploads an image. Body is a JPEG or PNG file, at most 256 KB and 512×512 pixels |
+| `DELETE` | `/api/profile/avatar` | Removes the image |
+| `GET` | `/api/avatars/{id}` | Image file, no login required |
+| `GET` | `/api/admin/users` | List of all members with stats and current status, admin only (see "Members page") |
+| `GET` | `/api/admin/users/{id}` | Per-game stats, opponents and recent games of one member, admin only |
 | `GET` | `/ws` | WebSocket |
 | `GET` | `/healthz` | health check |
 
-คำขอที่เกินโควตาได้ `429` พร้อม `{"error":"rate_limited"}` สร้างห้องขณะมีห้องที่ยังไม่จบครบจำนวนได้ `429 too_many_rooms` และเมื่อห้องเต็มทั้งเซิร์ฟเวอร์ได้ `503 server_full`
+Requests over quota get `429` with `{"error":"rate_limited"}`. Creating a room while already holding the maximum number of unfinished rooms gives `429 too_many_rooms`, and when the whole server is full of rooms it gives `503 server_full`
 
 ---
 
 ## 3. Database (Supabase)
 
-| ตาราง | ฟิลด์หลัก |
+| Table | Main fields |
 |---|---|
-| `users` | id (จาก Supabase Auth), display_name, rating, created_at |
+| `users` | id (from Supabase Auth), display_name, rating, created_at |
 | `rooms` | id, status (`waiting` / `playing` / `finished`), created_by, created_at |
 | `games` | id, room_id, white_id, black_id, pgn, result (`1-0` / `0-1` / `1/2-1/2`), reason, started_at, ended_at |
 
-ค่า `reason` ที่ใช้ได้: `checkmate`, `resign`, `timeout`, `draw`, `stalemate`, `abandon`, `count` (หมากรุกไทย: นับศักดิ์ครบ), `wipeout` และ `blocked` (หมากฮอส หมากหนีบ: ถูกกินหมด / ไม่มีตาเดิน), `score` (โกะ: ผ่านติดกันสองตาแล้วนับพื้นที่ migration 0009)
+Allowed `reason` values: `checkmate`, `resign`, `timeout`, `draw`, `stalemate`, `abandon`, `count` (Makruk: counting limit reached), `wipeout` and `blocked` (checkers, Mak Neeb: all pieces captured / no legal moves), `score` (Go: two consecutive passes followed by area scoring, migration 0009)
 
-ตาราง `games` มีคอลัมน์ `variant` (`chess` / `makruk` / `checkers` / `neeb`) บอกชนิดของเกม ส่วนห้องที่ยังเปิดอยู่เก็บชนิดของเกมใน `rooms.snapshot`
+The `games` table has a `variant` column (`chess` / `makruk` / `checkers` / `neeb`) that records the game type. Rooms still open keep the game type in `rooms.snapshot`
 
-### ที่ทำจริง (เฟส 5)
-- ไฟล์ migration อยู่ที่ `server/internal/store/migrations/` ฝังในโปรแกรมและรันเองตอนเซิร์ฟเวอร์เริ่ม (บันทึกในตาราง `schema_migrations`)
-- `rooms` มีคอลัมน์ `time_control` และ `snapshot` (jsonb: ที่นั่ง ตาเดิน เวลาบนนาฬิกา) บันทึกทุกครั้งที่ที่นั่งหรือตาเดินเปลี่ยน
-- ตอนเริ่ม เซิร์ฟเวอร์โหลดห้องที่ยังไม่จบกลับมา ตาเดินถูกเล่นซ้ำและตรวจกติกาใหม่ เวลาที่เซิร์ฟเวอร์ดับไม่ถูกหักจากนาฬิกา ผู้เล่นมีเวลา `ABANDON_GRACE` ในการกลับเข้ามา
-- `games.white_id` / `black_id` อ้างถึง `auth.users` และเป็น `NULL` เมื่อผู้เล่นเป็น guest
-- การเขียนทั้งหมดทำเบื้องหลัง ฐานข้อมูลช้าหรือล่มไม่ทำให้เกมค้าง งานที่เขียนไม่สำเร็จถูกลองใหม่
-- ทุกตารางเปิด RLS โดยไม่มี policy และถอนสิทธิ์ของ role `anon` / `authenticated`
-- ต้องตั้ง `GUEST_SECRET` ให้คงที่ ไม่งั้นหลังรีสตาร์ต guest จะกลับที่นั่งเดิมไม่ได้
-- แชทไม่ถูกบันทึก หายเมื่อรีสตาร์ต
-- ตรวจการเชื่อมต่อและดูข้อมูล: `go run ./cmd/dbcheck` และ `go run ./cmd/dbcheck -summary` (ในโฟลเดอร์ `server`)
+### What was actually built (phase 5)
+- Migration files live in `server/internal/store/migrations/`, embedded in the binary and run automatically when the server starts (recorded in the `schema_migrations` table)
+- `rooms` has `time_control` and `snapshot` columns (jsonb: seats, moves, clock times), saved every time the seats or moves change
+- On startup the server loads unfinished rooms back. Moves are replayed and re-validated. Time while the server was down is not deducted from the clock. Players have `ABANDON_GRACE` to come back
+- `games.white_id` / `black_id` reference `auth.users` and are `NULL` when the player is a guest
+- All writes happen in the background. A slow or down database does not stall the game. Failed writes are retried
+- Every table has RLS enabled with no policies, and privileges are revoked from the `anon` / `authenticated` roles
+- `GUEST_SECRET` must be set to a fixed value, otherwise after a restart guests cannot return to their seats
+- Chat is not saved and is lost on restart
+- Check the connection and view data: `go run ./cmd/dbcheck` and `go run ./cmd/dbcheck -summary` (in the `server` folder)
 
-### โปรไฟล์ (ชื่อและรูป)
-- ตาราง `profiles`: `user_id` (uuid ของบัญชี Supabase), `display_name`, `avatar_id`, `avatar` (bytea), `avatar_type` ใช้แทนตาราง `users` ในตารางด้านบน ยังไม่มี rating
-- เฉพาะผู้ใช้ที่ login ตั้งได้ เจ้าของโปรไฟล์มาจาก token เท่านั้น
-- ชื่อ: 3–20 ตัวอักษร รับเฉพาะตัวอักษร ตัวเลข ช่องว่าง และ `_ - .` ไม่บังคับให้ไม่ซ้ำกัน
-- รูป: หน้าเว็บตัดเป็นสี่เหลี่ยมจัตุรัสตรงกลางและย่อเป็น JPEG 256 พิกเซลก่อนส่ง เซิร์ฟเวอร์ตรวจชนิดจากเนื้อไฟล์ ตรวจขนาดจาก header แล้วถอดรหัสและเข้ารหัสใหม่ จึงไม่มี EXIF หรือข้อมูลแฝงเหลือ
-- รูปเก็บในฐานข้อมูล (ไม่ใช้ Supabase Storage) เสิร์ฟผ่าน Go พร้อม `nosniff` และ CSP แบบ sandbox รหัสรูปเป็นเลขสุ่มที่เปลี่ยนทุกครั้งที่อัปโหลด จึง cache ได้ถาวรและไม่เปิดเผย user ID
-- `profiles.user_id` ไม่ผูก foreign key กับ `auth.users` ถ้าลบบัญชีใน Supabase แถวโปรไฟล์จะค้างอยู่
-- ถ้าไม่ตั้ง `DATABASE_URL` โปรไฟล์เก็บใน memory และหายเมื่อรีสตาร์ต
+### Profile (name and image)
+- Table `profiles`: `user_id` (uuid of the Supabase account), `display_name`, `avatar_id`, `avatar` (bytea), `avatar_type`. Used instead of the `users` table above; there is no rating yet
+- Only logged-in users can set one. The profile owner comes from the token only
+- Name: 3–20 characters, only letters, digits, spaces and `_ - .`. Names are not required to be unique
+- Image: the web page crops a centered square and scales it to a 256-pixel JPEG before sending. The server checks the type from the file contents, checks the dimensions from the header, then decodes and re-encodes it, so no EXIF or hidden data remains
+- Images are stored in the database (not Supabase Storage) and served through Go with `nosniff` and a sandbox CSP. The image id is a random number that changes on every upload, so it can be cached forever and does not reveal the user ID
+- `profiles.user_id` has no foreign key to `auth.users`. If an account is deleted in Supabase, the profile row stays behind
+- If `DATABASE_URL` is not set, profiles are kept in memory and lost on restart
 
-### ข้อควรระวัง
-- **Connection:** Go server ทำงานต่อเนื่อง ให้ใช้ **Session pooler (port 5432)** ถ้าใช้ Transaction pooler (6543) ต้องปิด prepared statements โดยตั้ง `default_query_exec_mode=simple_protocol` ใน pgx
-- **Free plan:** จะถูก pause ถ้าใช้งานน้อยใน 7 วัน ถ้าเปิดให้คนเล่นจริงควรใช้ Pro
-- **ไม่ใช้ Supabase Realtime ส่งตาเดิน:** ให้ Go เป็นผู้ตัดสินเพียงตัวเดียว
+### Caveats
+- **Connection:** the Go server runs continuously, so use the **Session pooler (port 5432)**. If using the Transaction pooler (6543), prepared statements must be turned off by setting `default_query_exec_mode=simple_protocol` in pgx
+- **Free plan:** gets paused after 7 days of low use. For real players, use Pro
+- **Do not use Supabase Realtime to send moves:** Go must be the single authority
 
 ---
 
-## 4. ฟีเจอร์
+## 4. Features
 
-- สร้างและเข้าห้องด้วยรหัสหรือลิงก์ ห้องละ 2 คน สุ่มสีขาว/ดำ
-- คนดู (spectator) เข้าห้องได้ แต่เดินหมากไม่ได้
-- เดินหมาก ตรวจกติกาครบ (castling, en passant, promotion, รุกจน, เสมอ)
-- เลือกเกมได้ตอนสร้างห้อง: หมากรุกสากล หมากรุกไทย (มีการนับศักดิ์) หมากฮอส (บังคับกิน กินหลายต่อ) หมากหนีบ (หนีบและสอด) หรือโกะ 9×9 (นับพื้นที่)
-- นาฬิกาจับเวลา โดยให้เซิร์ฟเวอร์นับ
-- แชทในห้อง
-- หลุดแล้วกลับเข้าเกมเดิมได้ ถ้าไม่กลับมาภายใน 60 วินาทีนับว่าแพ้ (`abandon`)
-- **ปุ่มยอมแพ้**
-- ชื่อที่แสดงและรูปโปรไฟล์สำหรับผู้ใช้ที่ login (ผู้เล่นที่ไม่ได้ login แสดงเป็น "ผู้เล่นรับเชิญ")
-- ชุดหมากรุก 12 ชุด (สีกระดานและสีตัวหมาก) ผู้เล่นเก็บชุดที่ชอบได้ 5 ช่อง เก็บในเบราว์เซอร์ของแต่ละคน เลือกชุดที่จะใช้ได้ในห้องรอเท่านั้น (ดู "การเล่นในห้อง: ข้อกำหนดเพิ่ม")
-- เอฟเฟกต์บนกระดานเมื่อกินหมาก รุก และรุกฆาต เลือกได้ในหน้าโปรไฟล์
-- ป็อปอัปผลเกม และการ์ดรอคู่แข่งที่แสดงรหัสห้องตัวใหญ่พร้อมปุ่มคัดลอกและแชร์
-- (ภายหลัง) ปุ่มขอเสมอ ประวัติเกม และ rating
+- Create and join rooms by code or link, 2 players per room, white/black assigned at random
+- Spectators can join a room but cannot move pieces
+- Moves with full rule checking (castling, en passant, promotion, checkmate, draws)
+- Choose the game when creating a room: international chess, Makruk (with counting), checkers (mandatory capture, multi-jumps), Mak Neeb (custodian and intervention captures) or Go 9×9 (area scoring)
+- Game clock, counted by the server
+- In-room chat
+- Rejoin the same game after disconnecting. Not returning within 60 seconds counts as a loss (`abandon`)
+- **Resign button**
+- Display name and profile picture for logged-in users (players who are not logged in are shown as "ผู้เล่นรับเชิญ" ("Guest player"))
+- 12 chess sets (board colors and piece colors). Players can save 5 favorite sets, stored in each person's browser. The set to use can only be chosen in the waiting room (see "In-room play: additional requirements")
+- Board effects for captures, check and checkmate, selectable on the profile page
+- Game result popup, and a waiting-for-opponent card showing the room code in large type with copy and share buttons
+- (Later) draw offer button, game history and rating
 
-### หน้าตา (ระบบดีไซน์ "สติกเกอร์")
-ที่มา: ไฟล์ต้นแบบ `CheckMate Live.dc.html` และเอกสาร Design Improve ของเจ้าของโปรเจกต์ ค่าทั้งหมดอยู่ใน `web/src/index.css`
+### Look and feel ("sticker" design system)
+Source: the prototype file `CheckMate Live.dc.html` and the project owner's Design Improve document. All values are in `web/src/index.css`
 
-- **สี:** Ink `#3B2F4A` (ตัวอักษร เส้นขอบ เงา), Cream `#FFF7EC` (พื้นหลัง), Pink `#FF8FB1` (ปุ่มหลัก), Pink strong `#FF5C8D` (โฟกัส ทางเดินหมาก), Mint `#9FE3C9`, Lavender `#C9BDFF`, Butter `#FFDC85` (ตาเดินปัจจุบัน ตัวเลือกที่เลือกอยู่), Sky `#A9D6F7`, Error `#C2185B`
-- **ตัวอักษร:** Mitr (หัวข้อ ปุ่ม นาฬิกา) และ Mali (เนื้อหา) เสิร์ฟจากเซิร์ฟเวอร์ของเราเองผ่านแพ็กเกจ `@fontsource` ไม่เรียก Google Fonts
-- **รูปทรง:** เส้นขอบ 2.5–3px สี Ink มุมโค้ง 14–24px เงาแข็ง `0 4–6px 0 Ink` ที่ยุบลงเมื่อกด ตัวเลือกที่เลือกอยู่มีวงแหวนสีชมพู
-- **การเคลื่อนไหว:** easing เด้ง `cubic-bezier(.34,1.56,.64,1)` ส่วนของหน้าลอยขึ้นทีละส่วน หมากเด้งลงช่อง และปิดทั้งหมดเมื่อผู้ใช้ตั้ง `prefers-reduced-motion`
-- **ห้ามคลุมข้อความ:** ทั้งระบบตั้ง `user-select: none` ตามที่เจ้าของโปรเจกต์กำหนด ยกเว้นช่องกรอก (input, textarea, select) ที่ต้องเลือกข้อความเพื่อแก้ไขได้ สิ่งที่ผู้ใช้ต้องคัดลอก (ลิงก์ห้อง) จึงต้องมีปุ่มคัดลอกเสมอ
-- **ลูกศร:** ใช้ `ArrowIcon` (เส้นหนาปลายมนสี Ink) แทนตัวอักษรลูกศรซึ่งหน้าตาขึ้นกับฟอนต์ของเครื่อง ปุ่มย้อนกลับเป็นปุ่มสติกเกอร์สี Butter
-- **กฎที่ต้องรักษา:** ปุ่มหลักสีชมพูไม่เกิน 1 ปุ่มต่อหน้าจอ ตัวอักษรไม่ต่ำกว่า 12px ปุ่มสูงไม่ต่ำกว่า 44px บนมือถือ ป้ายที่มุมหมากต้องอ่านออกทุกชุดสี
+- **Colors:** Ink `#3B2F4A` (text, borders, shadows), Cream `#FFF7EC` (background), Pink `#FF8FB1` (primary button), Pink strong `#FF5C8D` (focus, move path), Mint `#9FE3C9`, Lavender `#C9BDFF`, Butter `#FFDC85` (current move, selected option), Sky `#A9D6F7`, Error `#C2185B`
+- **Fonts:** Mitr (headings, buttons, clock) and Mali (body), served from our own server via the `@fontsource` packages; Google Fonts is not called
+- **Shapes:** 2.5–3px Ink borders, 14–24px rounded corners, a hard shadow `0 4–6px 0 Ink` that sinks when pressed. The selected option has a pink ring
+- **Motion:** bouncy easing `cubic-bezier(.34,1.56,.64,1)`, page sections float up one at a time, pieces bounce into their squares, and all of it is turned off when the user sets `prefers-reduced-motion`
+- **No text selection:** the whole app sets `user-select: none` as the project owner requires, except input fields (input, textarea, select) where text must be selectable for editing. Anything the user needs to copy (the room link) must therefore always have a copy button
+- **Arrows:** use `ArrowIcon` (thick, round-capped Ink stroke) instead of arrow characters, whose look depends on the device font. The back button is a Butter sticker button
+- **Rules to keep:** at most 1 pink primary button per screen, text no smaller than 12px, buttons no shorter than 44px on mobile, labels in the corner of pieces must be readable in every color set
 
-หน้าทั้งหมด: `/` หน้าแรก, `/play` เลือกเกมและตั้งเวลา, `/room/<รหัส>` กระดาน, `/profile` โปรไฟล์ ชุดหมากรุก เอฟเฟกต์, `/login`, `/register`, `/terms`, `/rules`, `/credits` เครดิต
+All pages: `/` home, `/play` choose game and time, `/room/<code>` board, `/profile` profile, chess sets, effects, `/login`, `/register`, `/terms`, `/rules`, `/credits` credits
 
-ส่วนที่อยู่ในต้นแบบแต่ยังไม่ได้ทำ:
-- ป้ายอธิบายหมากเมื่อชี้ ลืมรหัสผ่าน ขอเสมอ ขอย้อนตา หมากที่ถูกกิน ประวัติตาเดิน เสียง และธีมกลางคืน
-- ตัวหมากยังวาดจากสัญลักษณ์ในฟอนต์ของเครื่อง หน้าตาจึงต่างกันเล็กน้อยตามอุปกรณ์
+Parts in the prototype not yet built:
+- Piece tooltips on hover, forgot password, draw offer, takeback request, captured pieces, move history, sounds and night theme
+- Pieces are still drawn from symbols in the device font, so they look slightly different across devices
 
-### หลายเกม
-ห้องหนึ่งเล่นเกมหนึ่งชนิด เลือกตอนสร้างห้อง ตอนนี้มีห้าเกม: หมากรุกสากล (`chess`) หมากรุกไทย (`makruk`) หมากฮอส (`checkers`) หมากหนีบ (`neeb`) และโกะ (`go`, เพิ่มตามที่เจ้าของโปรเจกต์เลือก 2026-11-29)
+### Multiple games
+Each room plays one game type, chosen when the room is created. There are currently five games: international chess (`chess`), Makruk (`makruk`), checkers (`checkers`), Mak Neeb (`neeb`) and Go (`go`, added at the project owner's choice 2026-11-29)
 
-- **ฝั่งเซิร์ฟเวอร์:** กติกาแต่ละเกมอยู่หลัง interface `game.Engine` (`server/internal/game/engine.go`) ห้อง นาฬิกา แชท การหลุด และการบันทึก ใช้ร่วมกันทุกเกม เพิ่มเกมใหม่ = เขียน Engine ใหม่ แล้วเพิ่มชื่อใน `game.ParseVariant`
-- **ฝั่งหน้าเว็บ:** หมากรุกสากลคำนวณตาเดินเองด้วย chess.js ส่วนเกมอื่นหน้าเว็บไม่มีกติกา เซิร์ฟเวอร์ส่ง `legal` (ช่องต้นทาง → ช่องปลายทางของฝ่ายที่ถึงตา) `check` (ช่องของขุนที่ถูกรุก) และ `count` มากับ `state` ให้ใช้ไฮไลต์ ตาเดินจริงยังถูกตรวจที่เซิร์ฟเวอร์เสมอ
-- **เพิ่มเกมฝั่งหน้าเว็บ:** `web/src/lib/games.ts` (รายการเกม), `web/src/lib/rules.ts` (หน้ากฎ), ตัวช่วยใน `web/src/lib/moves.ts`
+- **Server side:** each game's rules sit behind the `game.Engine` interface (`server/internal/game/engine.go`). Rooms, clocks, chat, disconnect handling and persistence are shared by all games. Adding a new game = write a new Engine, then add its name to `game.ParseVariant`
+- **Web side:** international chess computes moves itself with chess.js. For other games the web page has no rules; the server sends `legal` (source square → destination squares for the side to move), `check` (square of the king in check) and `count` along with `state` for highlighting. Actual moves are always validated on the server
+- **Adding a game on the web side:** `web/src/lib/games.ts` (game list), `web/src/lib/rules.ts` (rules page), helpers in `web/src/lib/moves.ts`
 
-#### หมากรุกไทย
-- ตำแหน่งเริ่ม `rnsmksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKMSNR w` ตัวอักษร: K ขุน, M เม็ด, S โคน, N ม้า, R เรือ, P เบี้ย, F เบี้ยหงาย
-- เบี้ยเดินทีละช่อง หงายเองเมื่อถึงแถวที่ 6 ของตัวเอง ไม่มีการเข้าป้อม ไม่มีการกินผ่าน
-- เสมอเมื่ออับ ตำแหน่งซ้ำ 3 ครั้ง เหลือแต่ขุนสองตัว หรือนับศักดิ์ครบ
-- ระหว่างที่ยังมีเบี้ยคว่ำ (ยังนับศักดิ์ไม่ได้) ถ้าเดินครบฝ่ายละ 50 ตาโดยไม่มีการกินและไม่เดินเบี้ย เกมเสมอ (**กติกาที่เรากำหนดเอง** เพราะเบี้ยคว่ำที่ยันกันจนเดินไม่ได้ทำให้การนับศักดิ์ไม่มีวันเริ่มและเกมไม่มีวันจบ พบจากการให้เครื่องเล่นสุ่ม)
-- ข้อที่ผู้เล่นอาจแปลกใจ (เป็นไปตามกติกานับศักดิ์หมาก): การนับเริ่มจากจำนวนหมากบนกระดาน + 1 ถ้าจำนวนนั้นถึงหรือเกินจำนวนที่ต้องนับตั้งแต่เริ่ม ฝ่ายไล่เหลือเพียงตาเดียว ตรงกับตัวอย่างใน Wikipedia (Makruk, Counting rules): เรือ 2 ลำกับม้า 1 ตัวไล่ขุนเดี่ยว มีหมาก 5 ตัว นับถึง 8 ฝ่ายไล่จึงมี 3 ตา ซึ่ง `TestMakrukCountMatchesThePublishedExample` ตรวจไว้
-- คำที่แสดงเมื่อรุกใช้ภาษาอังกฤษ "Check!" และ "Checkmate!" ทั้งหมากรุกสากลและหมากรุกไทย (เจ้าของโปรเจกต์กำหนด 2026-11-26)
-- **การนับศักดิ์ทำให้อัตโนมัติ** (บนกระดานจริงผู้เล่นต้องขอนับเอง) ซึ่งเป็นการตัดสินใจเพื่อให้เล่นออนไลน์ได้โดยไม่ต้องมีปุ่มขอนับ:
-  - ยังมีเบี้ยคว่ำบนกระดาน: ไม่นับ
-  - ไม่มีเบี้ยคว่ำ ทั้งสองฝ่ายยังมีหมากอื่น: นับศักดิ์กระดาน ครบ 64 ตาของทั้งสองฝ่ายแล้วยังไม่จน เสมอ
-  - ไม่มีเบี้ยคว่ำ ฝ่ายหนึ่งเหลือขุนตัวเดียว: นับศักดิ์หมาก ฝ่ายหนีนับตาเดินของตัวเอง เริ่มจากจำนวนหมากทั้งกระดาน + 1 ถึงจำนวนตามหมากของฝ่ายไล่ ณ ตอนเริ่มนับ (เรือ 2 ลำ 8, เรือ 1 ลำ 16, โคน 2 ตัว 22, ม้า 2 ตัว 32, โคน 1 ตัว 44, นอกนั้น 64) เมื่อนับครบแล้วฝ่ายไล่เดินได้อีก 1 ตา ถ้ายังไม่จน เสมอ
-- ตัวสร้างตาเดินถูกตรวจกับจำนวนตำแหน่งมาตรฐานของหมากรุกไทย (perft: 23, 529, 12012, 273026) ใน `makruk_test.go`
-- ตัวหมากใช้สัญลักษณ์หมากรุกสากลจากฟอนต์ของเครื่อง (เม็ดใช้รูปควีน โคนใช้รูปบิชอป เบี้ยหงายคือเบี้ยกลับหัว) ยังไม่ได้วาดตัวหมากทรงไทย
+#### Makruk
+- Starting position `rnsmksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKMSNR w`. Letters: K Khun (king), M Met, S Khon, N Ma (knight), R Ruea (rook), P Bia (pawn), F promoted Bia
+- Pawns move one square at a time and promote automatically on reaching their own 6th rank. No castling, no en passant
+- Draw by stalemate, threefold repetition, bare kings only, or reaching the counting limit
+- While unpromoted pawns remain (counting cannot start yet), if each side makes 50 moves with no capture and no pawn move, the game is a draw (**a rule we made ourselves**, because unpromoted pawns blocking each other so they cannot move means counting never starts and the game never ends; found by having the computer play random games)
+- Something players may find surprising (it follows the piece-counting rule): counting starts from the number of pieces on the board + 1. If that number already reaches or exceeds the count limit at the start, the attacking side has only one move left. This matches the example on Wikipedia (Makruk, Counting rules): 2 rooks and 1 knight against a lone king is 5 pieces, counting to 8, so the attacker has 3 moves, which `TestMakrukCountMatchesThePublishedExample` checks
+- The words shown on check are in English, "Check!" and "Checkmate!", for both international chess and Makruk (set by the project owner 2026-11-26)
+- **Counting is automatic** (on a real board the player has to ask for the count). This decision lets online play work without a "request count" button:
+  - Unpromoted pawns still on the board: no counting
+  - No unpromoted pawns, both sides still have other pieces: board's honor counting; after 64 moves by both sides combined with no checkmate, it is a draw
+  - No unpromoted pawns, one side has a lone king: pieces' honor counting. The fleeing side counts its own moves, starting from the total number of pieces on the board + 1 up to a limit set by the attacker's pieces at the moment counting starts (2 rooks 8, 1 rook 16, 2 Khon 22, 2 knights 32, 1 Khon 44, otherwise 64). Once the count is reached the attacker gets 1 more move; if still no checkmate, it is a draw
+- The move generator is checked against the standard Makruk position counts (perft: 23, 529, 12012, 273026) in `makruk_test.go`
+- Pieces use international chess symbols from the device font (Met uses the queen, Khon uses the bishop, a promoted Bia is an upside-down pawn). Thai-style pieces have not been drawn yet
 
-#### หมากฮอส
-ใช้กติกาหมากฮอสไทย
-- กระดาน 8×8 เล่นบนช่องสีเข้ม (a1 เป็นช่องสีเข้ม) ฝ่ายละ 8 ตัวบนสองแถวแรก ตำแหน่งเริ่ม `1c1c1c1c/c1c1c1c1/8/8/8/8/1C1C1C1C/C1C1C1C1 w` ตัวอักษร: C เบี้ย, H ฮอส
-- เบี้ยเดินและกินไปข้างหน้าเท่านั้น (เจ้าของโปรเจกต์ยืนยัน 2026-11-26) ถึงแถวสุดท้ายเป็นฮอสและจบตาตรงนั้น
-- ฮอสเดินทแยงกี่ช่องก็ได้ กินโดยข้ามหมากตัวแรกที่เจอแล้วลงช่องถัดจากหมากตัวนั้นทันที (ต่างจากหมากฮอสสากลที่ลงช่องไหนก็ได้)
-- บังคับกิน ถ้ากินได้หลายทางเลือกได้ กินหลายต่อต้องกินจนสุด
-- **การกินหลายต่อส่งทีละช่วง** ด้วยข้อความ `move` เดิม: หลังกินแล้วถ้าหมากตัวเดิมกินต่อได้ `turn` ยังเป็นฝ่ายเดิม `legal` มีเฉพาะหมากตัวนั้น และนาฬิกายังไม่สลับ `ply` จึงนับทีละช่วง ไม่ใช่ทีละตา
-- `state` มี `forced: true` เมื่อฝ่ายที่ถึงตาต้องกิน หน้าเว็บใช้แสดงคำเตือน
-- ชนะเมื่อกินหมด (`wipeout`) หรือฝ่ายตรงข้ามไม่มีตาเดิน (`blocked`)
-- เสมอเมื่อตำแหน่งซ้ำ 3 ครั้ง หรือเดินครบฝ่ายละ 40 ตาโดยไม่มีการกินและไม่มีการเดินเบี้ย (**ข้อหลังเป็นกติกาที่เรากำหนดเอง** เพื่อให้เกมที่เหลือแต่ฮอสจบได้)
+#### Checkers
+Uses Thai checkers rules
+- 8×8 board, played on the dark squares (a1 is dark). 8 pieces per side on the first two rows. Starting position `1c1c1c1c/c1c1c1c1/8/8/8/8/1C1C1C1C/C1C1C1C1 w`. Letters: C man, H king
+- Men move and capture forward only (confirmed by the project owner 2026-11-26). Reaching the last row makes a king and ends the turn there
+- Kings move diagonally any number of squares, and capture by jumping the first piece encountered and landing on the square immediately after it (unlike international checkers, where they can land on any square)
+- Capturing is mandatory. If several captures are possible, any may be chosen. A multi-jump must be completed to the end
+- **Multi-jumps are sent one step at a time** with the same `move` message: after a capture, if the same piece can keep capturing, `turn` stays with the same side, `legal` contains only that piece, and the clock does not switch. `ply` therefore counts steps, not turns
+- `state` has `forced: true` when the side to move must capture; the web page uses it to show a warning
+- Win by capturing all pieces (`wipeout`) or when the opponent has no legal moves (`blocked`)
+- Draw by threefold repetition, or after 40 moves per side with no capture and no man move (**the latter is a rule we made ourselves** so that games with only kings left can end)
 
-#### หมากหนีบ
-- กระดาน 8×8 ฝ่ายละ 8 ตัวเรียงบนแถวแรกของตัวเอง ตำแหน่งเริ่ม `oooooooo/8/8/8/8/8/8/OOOOOOOO w` หมากทุกตัวเหมือนกัน (ตัวอักษร O)
-- เดินแนวตรงกี่ช่องก็ได้แบบเรือ ข้ามหมากไม่ได้ ไม่บังคับกิน
-- **หนีบ:** เดินไปประกบหมากฝ่ายตรงข้ามที่เรียงติดกัน (1 ตัวขึ้นไป) ไว้ระหว่างหมากที่เดินกับหมากของเราอีกตัวในแนวเดียวกัน กินทั้งแถว
-- **สอด:** เดินเข้าไประหว่างหมากฝ่ายตรงข้าม 2 ตัวที่อยู่ติดสองข้าง กินทั้ง 2 ตัว
-- การกินเกิดจากตาเดินของฝ่ายที่กินเท่านั้น หมากที่เดินเข้าไปอยู่ระหว่างหมากฝ่ายตรงข้ามเองไม่ถูกกิน ขอบกระดานใช้แทนหมากไม่ได้
-- ชนะเมื่อฝ่ายตรงข้ามเหลือหมาก 2 ตัวหรือน้อยกว่า (ใช้เหตุผล `wipeout`; เจ้าของโปรเจกต์กำหนด 2026-11-26) หรือฝ่ายตรงข้ามไม่มีตาเดิน (`blocked`)
-- เสมอเมื่อตำแหน่งซ้ำ 3 ครั้ง หรือเดินครบฝ่ายละ 50 ตาโดยไม่มีการกิน (**ข้อหลังเป็นกติกาที่เรากำหนดเอง**)
-- หมากหนีบมีกติกาหลายแบบตามท้องถิ่น ที่เลือกใช้คือแบบที่มีทั้งหนีบและสอด และหนีบกินได้หลายตัวในแถวเดียว ถ้าต้องการแบบอื่นแก้ที่ `capturedBy` ใน `server/internal/game/neeb.go` และ `neebCaptures` ใน `web/src/lib/neeb.ts` (ใช้แสดงผลล่วงหน้า ต้องให้ผลตรงกัน มี test ชุดตำแหน่งเดียวกันทั้งสองฝั่ง)
+#### Mak Neeb
+- 8×8 board, 8 pieces per side lined up on each side's first row. Starting position `oooooooo/8/8/8/8/8/8/OOOOOOOO w`. All pieces are identical (letter O)
+- Pieces move orthogonally any number of squares like a rook, cannot jump over pieces, captures are not mandatory
+- **Custodian capture ("neeb"):** moving so that a contiguous line of enemy pieces (1 or more) is sandwiched between the moved piece and another of our pieces on the same line captures the whole line
+- **Intervention capture ("sot"):** moving into a square between 2 enemy pieces directly on either side captures both
+- Captures happen only from the capturing side's move. A piece that moves itself into a square between enemy pieces is not captured. The board edge cannot stand in for a piece
+- Win when the opponent has 2 pieces or fewer (using the reason `wipeout`; set by the project owner 2026-11-26) or the opponent has no legal moves (`blocked`)
+- Draw by threefold repetition, or after 50 moves per side with no capture (**the latter is a rule we made ourselves**)
+- Mak Neeb has many local rule variants. The one chosen has both custodian and intervention captures, and a custodian capture can take several pieces in one line. For a different variant, change `capturedBy` in `server/internal/game/neeb.go` and `neebCaptures` in `web/src/lib/neeb.ts` (used to preview results; they must agree, and both sides have tests over the same set of positions)
 
-#### โกะ (หมากล้อม)
-- กระดาน 9×9 จุด a1–i9 (คอลัมน์ a–i ไม่ข้ามตัว i) ฝ่ายดำวางก่อน นาฬิกาจึงเริ่มที่ฝ่ายดำ (`Room.start` ใช้ `game.Turn()` แทนการเริ่มที่ฝ่ายขาวเสมอ)
-- ตำแหน่ง `<กระดาน> <ฝ่ายที่ถึงตา> <ขาวกินได้> <ดำกินได้>` เช่น `9/9/9/9/4o4/9/9/9/9 w 0 0` ตัวอักษร O หมากขาว o หมากดำ
-- **ตาเดินในโปรโตคอล:** วางหมากส่ง `from` = `to` = จุด ผ่านส่ง `from` = `to` = `"pass"` (`squareRe` รับ a1–i9 และ `pass` กติกาของแต่ละเกมตรวจอีกชั้น) snapshot เก็บเป็น `"e5"` และ `"pass"` `legal` เป็น `{"place": [จุดที่วางได้]}` ผ่านได้เสมอ
-- กินกลุ่มที่ไม่เหลือลมหายใจ ห้ามฆ่าตัวตาย (เว้นแต่การวางนั้นกิน) ห้ามวางจนกระดานซ้ำตำแหน่งที่เคยเกิด (positional superko)
-- **กติกาสากลแบบนับพื้นที่ (กติกาจีน/AGA, เจ้าของโปรเจกต์สั่ง 2026-11-29 "ให้ใช้กฎสากล"):** หมากบนกระดาน + จุดว่างที่แตะหมากสีเดียว โคมิ 7.5 ให้ฝ่ายขาว จึงไม่มีเสมอ รุ่นแรกนับแบบ Tromp-Taylor (หมากทุกเม็ดบนกระดานนับเป็นหมากเป็น) ถูกเปลี่ยนเป็นการตกลงหมากตายตามกติกาสากล
-- **ช่วงนับ:** ผ่านติดกันสองตาแล้วเกมยังไม่จบ แต่เข้าช่วงนับ (`GoGame.Scoring()`) นาฬิกาหยุด วางและผ่านไม่ได้ ผู้เล่นทั้งสองฝ่ายส่ง `{"type":"score","action":"mark","at":"<จุด>"}` เพื่อสลับหมากทั้งกลุ่มที่จุดนั้นว่าตาย/เป็น (ทำได้โดยไม่ต้องรอตา) ทุกครั้งที่การเลือกเปลี่ยน การยืนยันของทั้งสองฝ่ายถูกล้าง ทั้งสองฝ่ายส่ง `"accept"` กับการเลือกชุดเดียวกันแล้ว หมากที่ตายถูกยกออกเป็นเชลยของอีกฝ่าย (FEN หลังจบจึงเป็นกระดานที่ใช้นับจริง) แล้วนับ เหตุผล `score` `state.scoring` ส่ง `dead` (จุดของหมากที่ถูกเลือก) และ `accepted` (ฝ่ายที่ยืนยันแล้ว)
-- **ไม่เห็นด้วย:** ฝ่ายไหนก็ส่ง `"resume"` ได้ การเลือกหมากตายหายไป และฝ่ายตรงข้ามของผู้ขอได้วางก่อน (ตามกติกาญี่ปุ่นข้อ 9) นาฬิกาเดินต่อที่ฝ่ายนั้น การเล่นต่อถูกบันทึกในรายการตาเดินเป็น `Move{From: "resume", To: "<สีของผู้ขอ>"}` (snapshot เก็บเป็น `resumew` / `resumeb`) เพื่อให้กู้ห้องคืนได้ ส่วนหมากที่เลือกว่าตายไม่ได้บันทึก กู้ห้องคืนระหว่างช่วงนับแล้วต้องเลือกใหม่
-- **เวลาของช่วงนับ (เจ้าของโปรเจกต์สั่ง 2026-11-29):** 2 นาที (`Config.ScoringLimit`) นับใหม่ทุกครั้งที่การเลือกหมากตายเปลี่ยน อีกฝ่ายจึงมีเวลาเห็นและแก้เสมอ ครบแล้วนับตามหมากที่เลือกไว้ตอนนั้น (ถือว่าทั้งสองฝ่ายยอมรับ) `state.scoringLeft` บอกเวลาที่เหลือ หน้าเว็บแสดง "นับอัตโนมัติใน m:ss" ต่อท้ายป้ายคะแนน กู้ห้องคืนระหว่างช่วงนับได้เวลาใหม่เต็ม
-- วางและผ่านรวมกันครบ 300 ตา นับพื้นที่ทันทีโดยไม่มีช่วงนับ (กันเกมที่ไม่มีวันจบ) บันทึกเกมเป็น SGF
-- **หน้าเว็บ:** `GoBoard` (กระดานไม้ เส้นและจุดดาว กดจุดตัดเพื่อวาง ชี้แล้วเห็นเงาหมาก) สีหมากมาจากชุดที่แต่ละฝ่ายเลือก (ดำใช้สีเข้มของชุดฝ่ายดำ ขาวใช้สีอ่อนของชุดฝ่ายขาว) ปุ่ม "ผ่าน" อยู่ข้างปุ่มยอมแพ้ (ผ่านต่อจากคู่แข่งถามยืนยันก่อนเข้าช่วงนับ) ระหว่างเล่นมีป้าย "ถ้านับตอนนี้ ดำ … ขาว …" ช่วงนับกดหมากเพื่อเลือกว่าตาย (จางลงและมีกากบาทแดง) มีปุ่ม "เล่นต่อ" กับ "ยืนยันผล" และป้าย "นับได้ ดำ … ขาว …" ตามการเลือก จุดว่างที่จะเป็นพื้นที่มีสี่เหลี่ยมเล็กสีของเจ้าของ ทั้งช่วงนับและหลังจบ `web/src/lib/go.ts` นับแบบเดียวกับเซิร์ฟเวอร์ มี test ตำแหน่งเดียวกันทั้งสองฝั่ง
+#### Go (Mak Lom)
+- 9×9 board, points a1–i9 (columns a–i, the letter i is not skipped). Black places first, so the clock starts on Black (`Room.start` uses `game.Turn()` instead of always starting on White)
+- Position `<board> <side to move> <White captures> <Black captures>`, e.g. `9/9/9/9/4o4/9/9/9/9 w 0 0`. Letters: O white stone, o black stone
+- **Moves in the protocol:** placing a stone sends `from` = `to` = the point; passing sends `from` = `to` = `"pass"` (`squareRe` accepts a1–i9 and `pass`; each game's rules check again). The snapshot stores `"e5"` and `"pass"`. `legal` is `{"place": [playable points]}`; passing is always allowed
+- Groups with no liberties left are captured. Suicide is forbidden (unless the placement captures). Placing a stone that repeats a previous board position is forbidden (positional superko)
+- **International area-scoring rules (Chinese/AGA rules; ordered by the project owner 2026-11-29 "use the international rules"):** stones on the board + empty points touching only one color. Komi 7.5 for White, so there are no draws. The first version scored Tromp-Taylor style (every stone on the board counted as alive); it was changed to agreeing on dead stones as in the international rules
+- **Scoring phase:** after two consecutive passes the game does not end yet but enters the scoring phase (`GoGame.Scoring()`). The clock stops; placing and passing are not allowed. Both players send `{"type":"score","action":"mark","at":"<point>"}` to toggle the whole group at that point between dead and alive (this can be done without waiting for one's turn). Every time the selection changes, both sides' acceptances are cleared. Once both sides have sent `"accept"` for the same selection, the dead stones are removed as prisoners of the other side (so the FEN after the game ends is the board actually used for scoring), then scoring happens with reason `score`. `state.scoring` sends `dead` (points of the selected stones) and `accepted` (the sides that have accepted)
+- **Disagreement:** either side can send `"resume"`. The dead-stone selection is cleared and the requester's opponent places first (per Japanese rules, article 9). The clock resumes on that side. Resuming is recorded in the move list as `Move{From: "resume", To: "<requester's color>"}` (the snapshot stores `resumew` / `resumeb`) so the room can be restored. The stones selected as dead are not saved; after restoring a room during the scoring phase they must be selected again
+- **Scoring phase time limit (ordered by the project owner 2026-11-29):** 2 minutes (`Config.ScoringLimit`), restarted every time the dead-stone selection changes, so the other side always has time to see and correct it. When time runs out, scoring uses the stones selected at that moment (both sides are treated as having accepted). `state.scoringLeft` gives the remaining time; the web page shows "นับอัตโนมัติใน m:ss" ("Auto-scoring in m:ss") after the score label. Restoring a room during the scoring phase gives a fresh full time
+- When placements and passes together reach 300 moves, area is scored immediately with no scoring phase (to prevent games that never end). The game is recorded as SGF
+- **Web side:** `GoBoard` (wooden board, lines and star points, click an intersection to place, hover shows a ghost stone). Stone colors come from the set each side chose (Black uses the dark color of Black's set, White uses the light color of White's set). The "ผ่าน" ("Pass") button sits next to the resign button (passing right after the opponent's pass asks for confirmation before entering the scoring phase). During play there is a label "ถ้านับตอนนี้ ดำ … ขาว …" ("If scored now, Black … White …"). In the scoring phase, click stones to mark them dead (they fade and get a red cross). There are "เล่นต่อ" ("Resume") and "ยืนยันผล" ("Confirm result") buttons and a label "นับได้ ดำ … ขาว …" ("Score: Black … White …") based on the selection. Empty points that will count as territory get a small square in the owner's color, both during the scoring phase and after the game ends. `web/src/lib/go.ts` scores the same way as the server, with tests over the same positions on both sides
 
-### การเล่นในห้อง: ข้อกำหนดเพิ่ม (เจ้าของโปรเจกต์กำหนด 2026-11-27)
+### In-room play: additional requirements (set by the project owner 2026-11-27)
 
-- **ไม่จับเวลา:** เวลาเล่น `none` (`hub.NoTimeControl`, ในหน้าเว็บ `NO_TIME`) เลือกได้ตอนสร้างห้อง นาฬิกาไม่นับ ไม่มีการแพ้เพราะหมดเวลา แถบผู้เล่นแสดง ∞ การหลุดจากเกมเกินเวลายังแพ้ตามเดิม
-- **เวลาเล่นตามกติกามาตรฐาน (เจ้าของโปรเจกต์สั่ง 2026-11-29 "ปรับหมดเลย"):**
-  - **แต่ละเกมมีตัวเลือกเวลาของตัวเอง** (`timeControlsFor` / `defaultTimeControl` ใน `web/src/lib/clock.ts`): หมากรุกสากล หมากรุกไทย หมากฮอส 5+3, 10+0 (ค่าเริ่มต้น), 15+10, ไม่จับเวลา หมากหนีบเกมสั้นกว่า 3+2, 5+0 (ค่าเริ่มต้น), 10+5, ไม่จับเวลา โกะใช้ byo-yomi 5b20x3, 10b30x3 (ค่าเริ่มต้น), 20b30x5, ไม่จับเวลา เซิร์ฟเวอร์รับทุกรูปแบบที่ถูกต้องกับทุกเกม ตัวเลือกจำกัดที่หน้าเว็บเท่านั้น
-  - **byo-yomi** เขียนเป็น `"<นาที>b<วินาที>x<ช่วง>"` (เวลาหลัก 1–60 นาที ช่วงละ 5–120 วินาที 1–10 ช่วง) เวลาหลักหมดแล้วเข้าช่วง วางทันในช่วงนั้นตาถัดไปได้ช่วงเต็มใหม่ เลยช่วงเสียไปหนึ่งช่วง ช่วงสุดท้ายหมดคือหมดเวลา `state.clock.w/b` คือเวลาที่เหลือของช่วงที่กำลังใช้ และ `state.clock.byo = {period, w: {periods, in}, b: {...}}` หน้าเว็บนับต่อเองแบบเดียวกับเซิร์ฟเวอร์ (`clockSides`) แสดงจำนวนช่วงที่เหลือเป็น ×3 ข้างเวลา และเวลาในช่วงเป็นสีส้ม snapshot เก็บ `periodsWhite` / `periodsBlack`
-  - **หมากรุกสากล หมดเวลาแต่อีกฝ่ายรุกจนไม่ได้ ผลเสมอ** (FIDE ข้อ 6.9): ฝ่ายที่เหลือเวลามีแค่คิง หรือคิงกับม้าหรือบิชอปตัวเดียวขณะที่ฝ่ายหมดเวลาเหลือคิงตัวเดียว (ตำแหน่งที่หายากมากซึ่งรุกจนได้ด้วยความร่วมมือของอีกฝ่ายถือว่ารุกจนได้ เหมือนเว็บหมากรุกทั่วไป) ผลบันทึกเป็น `1/2-1/2` เหตุผล `timeout` ยอมแพ้และหลุดจากเกมยังแพ้เสมอ
-- **ชุดหมากรุกเลือกได้เฉพาะในห้องรอ:** หน้าเว็บส่ง `{"type":"set","set":"<รหัสชุด>"}` เซิร์ฟเวอร์รับเฉพาะจากผู้เล่นที่นั่งอยู่และก่อนเกมเริ่ม เก็บไว้ใน snapshot และส่งกลับใน `players.<สี>.set` ระหว่างเกมไม่มีตัวเลือกชุด
-- **กระดานแบ่งครึ่งตามชุดของแต่ละฝั่ง:** แถว 1–4 ใช้สีและลายของชุดที่ฝั่งขาวเลือก แถว 5–8 ของฝั่งดำ ตัวหมากของฝั่งไหนก็ใช้ชุดของฝั่งนั้น (`sideSets`, `halfOf` ใน `lib/pieceSets.tsx`) ทุกคนในห้องจึงเห็นกระดานเหมือนกัน ฝั่งที่ไม่ได้เลือกใช้ชุดของผู้ดู ส่วนรูปแบบตัวหมาก (`pieceStyles`) ยังเป็นของผู้ดูแต่ละคน
-- **เหรียญตอนเริ่มเกม:** หมากรุกสากลและหมากรุกไทยเป็นการ "สุ่มฝ่ายขาว–ดำ" เหรียญมีด้านขาวกับด้านดำ ตกที่สีของผู้ดู หมากฮอสและหมากหนีบยังเป็น "หาคนเริ่มก่อน" (`lib/toss.ts`)
-- **ไฮไลต์ช่อง (กรอบปิดทอง ไม่ถมช่อง ไม่มีจุด ไม่มีลูกศร):** ไฮไลต์ทุกแบบเป็นกรอบที่วางทับบนช่อง กลางช่องโปร่ง สีและลายของชุดกระดานจึงยังเห็นครบ (เจ้าของโปรเจกต์กำหนด 2026-11-28: ไฮไลต์แบบถมทั้งช่องทำให้กระดานเสียกิมมิค และไฮไลต์ต้องสวย ขี้เล่น เด่น เข้ากับธีม) ช่องที่เดินไปได้เป็นกรอบทองมีประกายที่มุมและแสงเต้นเบา ๆ หมากที่เลือกเป็นกรอบทองหนามีแสงเรืองใต้ตัวหมาก ตาที่เพิ่งเดินเป็นกรอบทองเส้นประแบบรอยเย็บ ส่วนโทนแดงใช้กับคิงหรือขุนที่ถูก Check และทุกอย่างที่เป็นการกิน (ช่องที่เดินไปกิน และหมากที่จะถูกกินแม้ไม่ได้อยู่ที่ช่องปลายทาง เช่น กินผ่าน กินข้าม หนีบ) แสงเรืองในกรอบบนช่องอ่อนเป็นทองอ่อน บนช่องเข้มเป็นขาวนวล เพราะทองโปร่งบนช่องฟ้าหรือเขียวกลายเป็นสีเทา ผู้ที่ตั้งค่าลดการเคลื่อนไหวไม่เห็นแสงเต้น เจ้าของโปรเจกต์ให้เอาจุดและลูกศรออกเพราะไม่เข้าธีม (2026-11-27)
-- **ย้ายเครื่อง (เจ้าของโปรเจกต์กำหนด 2026-11-28):** ที่นั่งผูกกับ user ID อยู่แล้ว ผู้ที่เข้าสู่ระบบจึงออกจากเครื่องหนึ่งแล้วเข้าห้องเดิมจากอีกเครื่องได้ที่นั่งเดิมทันที ถ้าเข้ามาตอนที่อีกเครื่องยังอยู่ในห้อง เครื่องที่เข้าทีหลังถูกถามว่าจะย้ายมาเล่นที่เครื่องนี้ไหม ย้าย = เครื่องก่อนหน้าออกจากห้อง, ไม่ย้าย = เครื่องนี้กลับหน้าแรก
-  - หน้าเว็บสุ่มรหัสเครื่องเก็บใน localStorage (`lib/device.ts` ไม่ใช่ตัวตน) แล้วส่งมากับ `join` เป็น field `device` (ไม่บังคับ `^[A-Za-z0-9_-]{8,40}$`) แท็บอื่นของเบราว์เซอร์เดียวกันได้รหัสเดียวกันจึงไม่ถูกถาม และหน้าเว็บรุ่นเก่าที่ไม่ส่งรหัสก็ไม่ถูกถาม
-  - เซิร์ฟเวอร์ส่ง `you.elsewhere = true` ให้ connection ที่เข้ามาตอนผู้ใช้คนเดียวกันมี connection จากเครื่องอื่นอยู่ในห้อง (เฉพาะเครื่องที่เข้าทีหลัง และเฉพาะตอนที่เครื่องนั้นยังอยู่)
-  - หน้าเว็บส่ง `{"type":"takeover"}` เซิร์ฟเวอร์ถอด connection จากเครื่องอื่นของผู้ใช้คนนั้นออกจากห้อง ส่ง `{"type":"moved"}` ให้ แล้วตัดการเชื่อมต่อใน 2 วินาที หน้าเว็บที่ได้ `moved` เลิกเชื่อมต่อถาวร (ไม่ต่อกลับเอง ไม่งั้นสองเครื่องจะแย่งห้องกัน) และแสดงหน้า "ย้ายไปเล่นที่อีกเครื่องแล้ว" ซึ่งกดย้ายกลับได้
-  - ที่นั่ง สี นาฬิกา และการนับถอยหลังเมื่อหลุดไม่เปลี่ยน คู่แข่งไม่เห็นว่าหลุด เพราะผู้ใช้ยังเชื่อมต่ออยู่ทางเครื่องใหม่
-  - ผู้เล่นรับเชิญมีตัวตนต่อเบราว์เซอร์ จึงย้ายเครื่องไม่ได้ ต้องเข้าสู่ระบบบัญชีเดียวกันทั้งสองเครื่อง
-- **การตัดบรรทัดภาษาไทย (เจ้าของโปรเจกต์กำหนด 2026-11-28):** เบราว์เซอร์ตัดบรรทัดไทยด้วยพจนานุกรมของตัวเอง ซึ่งแยกคำประสมเป็นคำย่อย ("เจ้า|ป่า" "หมาก|รุก" "ผู้|เล่น") และไม่รู้จักวลี ("ที|ละ" "ไม่|ได้") จึงทำสองอย่าง
-  - **ข้อความสั้นที่เป็นจุดเด่น** (คำพูดในฉากตัวละครโผล่): กำหนดจุดขึ้นบรรทัดเองทีละคำ ไม่ให้เบราว์เซอร์ตัด
-  - **ข้อความยาว** (หน้ากติกา ข้อตกลง คำอธิบายหมาก): `keepThaiWords` (`lib/thaiBreak.ts`) ใส่ตัวเชื่อมคำ U+2060 ที่รอยต่อข้างในคำประสม เบราว์เซอร์จึงตัดกลางคำนั้นไม่ได้ (ลองในเบราว์เซอร์จริงแล้ว) รายการคำอยู่ใน `lib/thaiCompounds.ts` ซึ่งสร้างด้วย `web/scripts/thai-compounds.mjs` จากตัวตัดคำ OpenThai2.0-LATTE-WordSeg-Lite ของ iApp Technology (โมเดล CC BY-SA 4.0 รันออฟไลน์บน CPU ด้วย Python) เป็นเครื่องมือตอนพัฒนา ไม่อยู่ในขั้นตอน build: **เมื่อแก้ข้อความยาวในเว็บ ให้รันสคริปต์ใหม่แล้วตรวจรายการด้วยตา** ตัวตัดคำนี้รู้แค่ขอบเขตของคำ ไม่ช่วยเรื่องวลี (ลองแล้ว: มันตัด "ที|ละ" และ "ไม่|ได้" เหมือนเบราว์เซอร์)
-- **ข้อความในเว็บ (เจ้าของโปรเจกต์กำหนด 2026-11-28):** เขียนให้เป็นธรรมชาติแบบคนไทยเขียนให้ผู้เล่นอ่าน ไม่ใช้ขีดยาว (—) ขีดสั้น (–) หรือจุดกลาง (·) คั่นข้อความ ให้เขียนเป็นประโยคหรือเว้นวรรคแทน ผลเกมบอกว่าใครเป็นคนทำ เช่น "คุณชนะ คู่แข่งหมดเวลา" ไม่ใช่ "คุณชนะ — หมดเวลา"
-- **ชี้ที่หมาก:** ไฮไลต์ช่องที่หมากตัวนั้นเดินได้แบบจางกว่าตอนเลือก (`reachOf` ใน `lib/moves.ts`) และบอกชื่อหมาก ฝั่ง กับวิธีเดินสั้น ๆ (ข้อความจาก `lib/rules.ts`) ในป้ายกระดาษกรอบทองข้างตัวหมากที่ชี้ มีปลายชี้ไปที่หมาก (เจ้าของโปรเจกต์กำหนด 2026-11-28: ให้แสดงข้างตัวนั้นเลย เดิมอยู่ขอบล่างของกระดานและในแผงข้าง) ป้ายวางได้สี่ด้านของช่อง เลือกด้านที่อยู่ในกระดานและทับช่องที่ไฮไลต์อยู่น้อยที่สุด (`placeTag` ใน `lib/pieceTag.ts`) ใช้ได้กับหมากของทั้งสองฝ่าย ฝ่ายที่ถึงตาได้ตาเดินที่ถูกกติกาจริง ฝ่ายที่ยังไม่ถึงตา: หมากรุกสากลคำนวณในหน้าเว็บโดยสลับฝ่าย เกมอื่นใช้ `reach` ที่เซิร์ฟเวอร์ส่งมากับ `state` (`Engine.Reach`: ช่องตามวิธีเดินของหมาก ไม่ดูว่าขุนของตัวเองจะถูกรุกหรือไม่ ใช้แสดงผลเท่านั้น)
-- **ปุ่มแชท:** แถบของคู่แข่งมีปุ่ม "แชท" ที่มีคำกำกับและเลขข้อความใหม่ (รูปคู่แข่งยังกดเปิดได้เหมือนเดิม)
-- **ที่นั่งผู้ชม:** `state.spectators` (ชื่อ รูป สูงสุด 12 คน ไม่มี user ID) และ `state.watching` (จำนวนทั้งหมด) คือคนที่เปิดห้องอยู่และไม่ได้เป็นผู้เล่น คนเดียวเปิดหลายแท็บนับครั้งเดียว หน้าเว็บวาดเป็นอัฒจันทร์ (`Stands.tsx`) มีเก้าอี้ ป็อปคอร์น และน้ำอัดลม ทั้งในห้องรอและข้างกระดาน
-- **เล่นต่อในห้องเดิม:** หลังเกมจบ ผู้เล่นส่ง `{"type":"rematch"}` เมื่อกดครบสองคน (และยังเชื่อมต่ออยู่ทั้งคู่) เกมใหม่เริ่มในห้องเดิม: กระดานและนาฬิกาเริ่มใหม่ สุ่มฝ่ายใหม่ แล้วโยนเหรียญอีกครั้ง ชุดหมากรุกและแชทคงเดิม `state.rematch` คือสีของคนที่กดแล้ว `state.round` เพิ่มทุกเกม ออกจากห้องถือว่าถอนคำขอ และอีกฝ่ายเห็นข้อความ "คู่แข่งออกจากห้องไปแล้ว" (จาก `players.<สี>.connected`) ปุ่มเล่นต่อกดไม่ได้จนกว่าจะกลับเข้ามา กดแล้วห้องเปิดรออีกคนอย่างน้อย 20 วินาที แต่ละเกมถูกบันทึกแยกกันในตาราง `games`
-- **รหัสห้องที่รูปแบบไม่ถูก:** กรอกครบ 6 ตัวแล้วกดเข้าห้องได้เสมอ รหัสที่ไม่ใช่รูปแบบรหัสห้อง (มี 0 O 1 I L หรือเป็นตัวอักษรล้วน) แจ้ง "ไม่พบห้องรหัสนี้" ในหน้าแรกทันทีโดยไม่ถามเซิร์ฟเวอร์ (เดิมปุ่มกดไม่ได้โดยไม่มีคำอธิบาย)
-- **การ์ดสะสม (`FableCard`, `GameCard`, เจ้าของโปรเจกต์กำหนด 2026-11-28):** ภาพของชุดในคลังและของเกมในหน้าเลือกเกมเป็นการ์ดสะสม ตามภาพเป้าหมายที่เจ้าของส่งมา (การ์ดราชสีห์กอดตัวคิง มีหนูตัวเล็กยืนบนหัว): พื้นสีเข้มของชุดทั้งใบมีลายข้าวหลามตัดจาง ๆ ดาวสี่แฉกเรืองแสงกระจายรอบ ๆ กรอบเส้นทอง และริบบิ้นชื่อสีครีมใบใหญ่ด้านล่าง (ชื่อเป็นข้อความจริง) กรอบของการ์ดชุดวาดในโค้ดเป็น SVG กับ CSS ขนาดคิดจากความกว้างการ์ด **การ์ดชุด (เจ้าของโปรเจกต์สั่ง 2026-11-28 ให้อิงตัวละครชุดที่วาดใหม่):** ตัวคิงภาพวาดของสองฝั่ง (`/pieces/<ชุด>-<ฝั่ง>-K.webp`) ยืนคู่กัน ฝ่ายดำตัวใหญ่อยู่หลังทางขวา ฝ่ายขาวอยู่หน้าทางซ้าย ตัวละครบนการ์ดจึงเป็นตัวเดียวกับตัวหมากบนกระดาน **การ์ดเกม (เจ้าของโปรเจกต์สั่ง 2026-11-28):** มีเฉพาะตัวหมากของเกมนั้น ไม่มีตัวละครนิทาน เพราะตัวละครเป็นเรื่องของชุดหมาก ไม่ใช่ของเกม แต่ละเกมมีสีของตัวเอง (สากล = น้ำเงิน, ไทย = น้ำตาล, ฮอส = เขียว, หนีบ = ม่วง) **ช่องเลือกเกม (เจ้าของโปรเจกต์สั่ง 2026-11-29: "ลดความเป็นการ์ดลง bg น้อยลง ให้เน้นตัวหมากและ text"):** หน้าเลือกเกมไม่ใช้การ์ดสะสมแล้ว แต่ละเกมเป็นช่องพื้นกระดาษเรียบ ขอบบาง มีกลุ่มตัวหมากภาพวาดพื้นโปร่งใส (`web/public/cards/pieces-<เกม>.webp` แสดงด้วย `GameArt`) วางบนวงสีอ่อนของเกมวงเดียว ใต้ภาพเป็นชื่อเกมตัวใหญ่กับคำอธิบายสั้น ไม่มีกรอบทอง ดาว หรือริบบิ้น ภาพตัวหมากให้ AI วาดใหม่จากภาพการ์ดเดิมโดยเหลือแค่ตัวหมากบนพื้นสีเรียบ แล้วตัดพื้นด้วย `web/scripts/pieces/cut_group.py` และย่อด้วย `install_game.py` การ์ดสะสมยังใช้กับชุดหมากในคลังตามเดิม ไฟล์การ์ดเกมทั้งใบ (`game-*.webp`) ยังอยู่ในโปรเจกต์แต่ไม่ได้ใช้ ทั้งสี่เกมมีภาพแล้ว เกมที่เพิ่มใหม่และยังไม่มีไฟล์ภาพใช้ตัวหมากสองสีที่วาดในโค้ดวางคู่กันบนวงสีเดียวกัน
-- **ภาพวาดจาก AI เป็นไฟล์ภาพจริง (เจ้าของโปรเจกต์กำหนด 2026-11-28):** เจ้าของเห็นว่าตัวละครที่วาดในโค้ด "ออกแบบเป็นก้อน ๆ" ไม่เหมือนภาพเป้าหมาย จึงใช้ภาพที่ AI วาด (Canva) เป็นไฟล์ในโปรเจกต์ ทยอยแทนภาพที่วาดในโค้ด
-  - **การ์ด:** `web/public/cards/*.webp` (533 × 800) ทั้งใบเป็นภาพ มีริบบิ้นว่างในภาพ ชื่อเป็นข้อความจริงวางทับ (`GAME_ART` ใน `FableCard.tsx` เก็บตำแหน่งริบบิ้นของแต่ละภาพ) ภาพการ์ดเกมมีแต่ตัวหมาก และมีครบทั้งสี่เกม (สากล: คิง ควีน ม้า, ไทย: ตัวหมากทองสามตัว, ฮอส: กองหมากมีตัวฮอสอยู่บน, หนีบ: หมากเข้มถูกหนีบระหว่างหมากขาวสองตัว) เกมที่เพิ่มใหม่และยังไม่มีไฟล์ใช้การ์ดที่วาดในโค้ดซึ่งวางตัวหมากของเกมสองสีไว้กลางการ์ด
-  - **ตัวหมาก:** `web/public/pieces/<ชุด>-<ฝั่ง>-<ชนิด>.webp` (512 × 512 พื้นโปร่งใส) ตัวละครของชุดแต่งเป็นหมากแต่ละชนิด (สวมมงกุฎ อยู่ในหอคอย ขี่ม้าไม้) ใช้เมื่อผู้เล่นเลือกรูปแบบ "ตัวละครนิทาน" ของหมากชนิดนั้น **ป้ายกลมบอกชนิดหมาก (เจ้าของโปรเจกต์สั่ง 2026-11-29: ตอนเล่นให้มีไอคอนกลมบอกว่าเป็นตำแหน่งอะไรที่มุมบนขวาของช่อง):** ตัวหมากภาพวาดทุกชนิดรวมเบี้ยมีป้ายวงกลมสีงาช้างขอบทอง มีสัญลักษณ์หมาก (♔ ♕ ♖ ♗ ♘ ♙) อยู่ที่มุมบนขวาของช่อง ตัวหมากคลาสสิกไม่มีป้ายเพราะรูปทรงบอกชนิดเองแล้ว มุมบนซ้ายของช่องเป็นเลขแถว มุมล่างขวาเป็นตัวอักษรคอลัมน์ ป้ายจึงอยู่มุมบนขวาเพื่อไม่ทับกัน รายการชุดและฝั่งที่มีไฟล์อยู่ที่ `ART_PIECES` ใน `pieceSets.tsx` ชุดที่ยังไม่มีไฟล์ใช้ตัวที่วาดในโค้ดตามเดิม
-  - **วิธีทำไฟล์ตัวหมาก:** ให้ AI วาดแผ่นเดียวมีหมากหกตัวบนพื้นสีเดียว แล้วตัดเป็นตัว ๆ ด้วยสคริปต์สองขั้นใน `web/scripts/pieces/` ภาพเป็นไฟล์ภาพจึงเปลี่ยนสีตามชุดไม่ได้ แต่ละชุดต้องวาดแยก
-    - `cut2.py` แยกหมากหกตัวเป็น PNG ขนาดเต็ม: ลบพื้นด้วยการไหลสีจากขอบภาพ เก็บเศษพื้นที่เกาะขอบ ทิ้งดาวประดับและชิ้นเล็กที่หลุด และเจาะพื้นหลังที่ถูกขังในช่องปิด (หูเหยือก ระหว่างขา) โหมดเจาะมีสามระดับ: `0` ไม่เจาะ (สีพื้นเหมือนสีตัวละครหรือสีตาดำ เช่นแผ่นราชสีห์และอีกา ถ้าเจาะจะกินแผงคอหรือตาดำ), `1` เจาะเฉพาะก้อนหนา, `2` เจาะทุกพิกเซลสีพื้น (ตัวละครไม่มีสีใกล้สีพื้นเลย เช่นหนูครีมบนพื้นน้ำเงิน)
-    - `finish.py` ทำขอบสติกเกอร์ใหม่: หดขอบเดิมเข้า 2 พิกเซลแล้วรองแผ่นสีครีมที่ขยายออกเท่ากันทุกด้าน ขอบจึงเรียบและหนาเท่ากันรอบตัว ช่องแคบที่เจาะไว้ถูกเติมด้วยสีขอบเหมือนสติกเกอร์จริง จากนั้นย่อทั้งหกตัวด้วยอัตราส่วนเดียวกัน (เบี้ยจึงเล็กกว่าคิงเหมือนในแผ่น)
-    - `cut_alpha.py` ใช้แทน `cut2.py` เมื่อแผ่นที่ AI ส่งมามีพื้นหลังโปร่งใสอยู่แล้ว (เกิดกับแผ่นที่วาดช่วงหลัง): แยกหมากจากช่อง alpha ของแผ่นโดยตรง ขอบจึงไม่มีเศษพื้นหลังเลย ตรวจก่อนว่าไฟล์มีค่า alpha เป็น 0 ที่มุมภาพ
-    - **สติกเกอร์ไม่มีรู:** `finish.py` เติมสีขอบในทุกช่องโปร่งใสที่ถูกล้อมไว้ทั้งหมด (ระหว่างหางกับตัว ในห่วงหูเหยือก ระหว่างขา) เพราะบนกระดานสีของช่องจะโผล่ทะลุรูออกมา ผู้ตรวจเห็นเป็นเศษพื้นหลังที่ค้างอยู่
-    - สคริปต์แก้เฉพาะจุดบน PNG ในโฟลเดอร์งาน (รันก่อน `finish.py`): `inpaint.py` ลบเส้นหรือจุดแล้วเติมสีรอบข้าง, `paint.py` ทาสีทับในรูปหลายเหลี่ยม, `tint.py` เปลี่ยนสีเนื้อของส่วนที่ซีดกว่าตัว, `stroke.py` วาดเส้นขอบเพิ่ม, `polyclear.py` ลบพื้นที่ให้โปร่งใส, `creamspecks.py` เก็บจุดลอยในขอบครีม, `coolhalo.py` กับ `coolfill.py` เก็บคราบเทาตามขอบของแผ่นพื้นน้ำเงิน, `newstick.py` เปลี่ยนไม้ม้าที่หักงอเป็นไม้ตรง การทาสีตามช่วงความสว่างอย่างเดียวพลาดง่าย (เคยทาทับมงกุฎและขอบครีม) ให้กำหนดเงื่อนไขสีด้วยเสมอ และดูผลก่อนติดตั้ง
-  - **เกณฑ์รับภาพวาดของ AI (เจ้าของโปรเจกต์กำหนด 2026-11-28 หลังซูมดูแล้วพบของเพี้ยน):** ตรวจทุกตัวที่ขนาดเต็มก่อนรับ และให้ AI อีกตัวที่ไม่เห็นงานมาก่อนตรวจซ้ำ สิ่งที่ไม่ผ่าน: จำนวนหู แขน ขา หาง ผิด หรือคู่ซ้ายขวาไม่เหมือนกัน, ของที่เป็นไปไม่ได้ (ม้าไม้สองท่อน ม้าสามขา), รอยแสงขาวบนขนสีเข้ม, ส่วนที่สีไม่เข้ากับตัว (ปลายหางขาวบนตัวที่แผงคอน้ำเงิน ขาซีดกว่าลำตัว), เศษพื้นหลังของแผ่นในตัวหมาก, ขอบขาดหรือเป็นขั้นบันได คำสั่งวาดต้องระบุกายวิภาคตรง ๆ (สองหู สองแขน สองขา หนึ่งหาง ม้าไม้คือหัวม้าบนไม้ท่อนเดียว) การให้ AI วาดแก้บนแผ่นเดิมได้ผลเมื่อแก้ทีละตัว แก้หลายตัวในคำสั่งเดียวมักไม่ถึง
-- **ฉากตัวละครโผล่ (`CutIn`, เจ้าของโปรเจกต์กำหนด 2026-11-28 จากเกมไพ่ที่ตัวละครขึ้นเต็มจอตอนลงไพ่ชุดใหญ่):** ตอนกินหมาก ตัวที่กินโผล่ขึ้นมาตัวใหญ่บนแถบสีที่พาดตรงกลางกระดาน (แถบและข้อความไม่เอียง เจ้าของโปรเจกต์เห็นว่าเอียงแล้วไม่สวย) พร้อมคำตัวโตที่ตัวละครพูดกับฝ่ายตรงข้าม อิงเนื้อเรื่องนิทานของชุดนั้น เช่น ราชสีห์ "คราวนี้ไม่ปล่อยนะ" หนู "แทะบ่วงขาดแล้ว!" (เจ้าของโปรเจกต์ไม่เอาเสียงร้องของสัตว์ ดู `FABLE_LINES` ใน `fables.tsx`) ตัวละครละห้าคำตามจังหวะ: กินเบี้ย กินหมากที่สูงกว่าเบี้ย กินควีน Check และ Checkmate เรื่องไต่ระดับจากต้นเรื่องไปถึงข้อคิดของนิทาน คำขึ้นได้ไม่เกินสองบรรทัด และ**จุดขึ้นบรรทัดกำหนดไว้กับคำเอง** (เครื่องหมาย `|` ใน `FABLE_LINES`) ให้ตัดตรงรอยต่อของวลี เพราะการตัดบรรทัดอัตโนมัติของเบราว์เซอร์ตัดกลางคำไทย (เช่น "แทะที / ละเส้น") ป้ายเล็กบอกชื่อหมากที่ถูกกิน ("กินเบี้ย" "กินม้า" "กินควีน") หรือ "Check!" / "Checkmate!" โดยตัวอักษรอยู่กลางป้ายทั้งแนวนอนและแนวตั้ง ฉากนี้ขึ้นตอน Check ด้วย และเมื่อฉากขึ้น ป้ายกลางกระดานของเอฟเฟกต์เดิมจะไม่ขึ้นซ้ำ และป้ายเล็กเหนือคำบอกว่าเกิดอะไรขึ้น ("กินหมาก" หรือ "Checkmate!") ข้อความอยู่กลางครึ่งแถบฝั่งตรงข้ามกับตัวละคร ขนาดคำปรับให้พอดีกับครึ่งแถบ มีเส้นแสงตัดและดาวพุ่งผ่าน แล้วหายเองใน 1.15 วินาที ตอนชนะบนกระดาน (Checkmate) เป็นฉากเดียวกันที่ใหญ่กว่า อยู่ 2.5 วินาที ตัวละครคือหมากที่เพิ่งเดิน (ชุดที่มีภาพวาดใช้ภาพของหมากชนิดนั้น ซึ่งแต่ละชนิดมีท่าของตัวเอง) แถบเป็นสีของฝั่งนั้น ตัวละครของผู้ดูมาจากขวา ของคู่แข่งมาจากซ้าย เป็นของประดับล้วน ไม่รับการกด ปิดได้ด้วยการตั้งเอฟเฟกต์ของเหตุการณ์นั้นเป็น "ไม่มี" และผู้ที่ปิดการเคลื่อนไหวไม่เห็นฉากนี้
-- **ท่าและสีหน้าของตัวหมากที่เป็นภาพวาด (เจ้าของโปรเจกต์กำหนด 2026-11-28):** หมากแต่ละชนิดต้องมีท่าและสีหน้าของตัวเอง และสองฝั่งต้องไม่เหมือนกัน (ชุดราชสีห์กับหนู: ราชสีห์สง่าจริงจัง หนูซุกซนขี้เล่น)
-- **ตัวละครนิทานแบบตัวเล็กหัวโต (`lib/heroes.tsx`, `heroSvg`, เจ้าของโปรเจกต์สั่ง "ออกแบบให้หมดเลย" 2026-11-28):** ตัวละครของทั้ง 12 ชุด ฝั่งละตัว รวม 24 ตัว วาดใหม่ในโค้ดเป็น SVG ตามสไตล์เดียวกับการ์ด (ตาโต แก้มแดง เส้นขอบหนา สีเรียบ) สัตว์ใช้สีตัวหมากของฝั่งนั้น สิ่งของ (ดวงอาทิตย์ ไข่ทองคำ เนยแข็ง องุ่น) ใช้สีของมันเอง ใช้เป็นภาพประกอบในทุกจุดที่ชุดหรือผู้เล่นปรากฏ: การ์ดสะสมในคลัง ปุ่มเลือกชุด ที่นั่งในห้องรอ (ตัวละครสองตัวของชุดที่เลือก เพราะยังไม่รู้ว่าจะได้ฝ่ายไหน เซิร์ฟเวอร์จึงส่ง `set` มากับที่นั่งใน `lobby.seats` และส่ง state ใหม่เมื่อมีคนเลือกชุด) ฉากเปิดเกม แถบผู้เล่นข้างกระดานเมื่อไม่มีรูปโปรไฟล์ และป็อปอัปจบเกม **ตั้งแต่ 2026-11-29 ทุกจุดในรายการนี้ใช้ภาพวาดตัวคิงของชุดแทน** (`characterSvg(set, color, 'K')` เจ้าของโปรเจกต์สั่งให้อิงตัวละครชุดที่วาดใหม่ทั้งระบบ): ฉากเปิดเกมกับป็อปอัปจบเกมแสดงตัวคิงเต็มตัว ส่วนวงกลมเล็ก (รูปแทนโปรไฟล์ ปุ่มเลือกชุด ที่นั่งในห้องรอ) ขยายภาพให้เห็นแค่หัวกับมงกุฎ **เลือกชุดในห้องรอ (`PiecePicker`, เจ้าของโปรเจกต์สั่ง 2026-11-29: ไม่เอาแบบเลื่อน ให้เห็นชุดที่เลือกอยู่ แล้วกดเลือกแบบอื่นจากป็อปอัปที่เป็นรายการ):** แผงชุดหมากมีปุ่มเดียวแสดงชุดที่ใช้อยู่ (หน้าตัวคิงสองฝั่งในวงกลม ชื่อชุด และ "กดเพื่อเปลี่ยนชุด") กดแล้วเปิดป็อปอัปรายการชุดทั้ง 12 ชุด แบ่งเป็น "ชุดของฉัน" (ช่องที่เก็บไว้) กับ "ชุดอื่น ๆ" ชุดที่ใช้อยู่มีเครื่องหมายถูก เลือกชุดที่เก็บไว้แล้วแค่สลับช่อง เลือกชุดใหม่จะเพิ่มเป็นช่องใหม่ถ้ายังไม่ครบห้าช่อง ถ้าครบแล้วใส่แทนชุดในช่องที่ใช้อยู่ (`withChosenSet`) ไม่มีแถวปุ่มที่ต้องปัดซ้ายขวาแล้วในทุกขนาดจอ ตัวละครที่วาดในโค้ดเหลือเป็นตัวสำรองของชุดที่ยังไม่มีไฟล์ภาพ **ตัวเบี้ยบนกระดานยังเป็นรูปเดิม** (`fables.tsx`) เพราะบนกระดานต้องดูออกว่าเป็นเบี้ยและอ่านง่ายในขนาดเล็ก
-- **การเชื่อมต่อที่ตายเงียบ ๆ:** WebSocket ที่ดูเหมือนเปิดอยู่อาจตายไปแล้วโดยเบราว์เซอร์ไม่แจ้ง (มือถือจอดับ สลับแอป สลับระหว่าง Wi-Fi กับเน็ตมือถือ) หน้าจอจะค้างจนกว่าจะโหลดใหม่ หน้าเว็บจึง (1) ส่ง `{"type":"ping"}` ทุก 5 วินาที เซิร์ฟเวอร์ตอบ `{"type":"pong"}` ถ้าไม่ได้ยินอะไรเลย 12 วินาทีถือว่าตายแล้วต่อใหม่เอง (2) เมื่อกลับมาที่หน้าหรือเครือข่ายกลับมา (`visibilitychange`, `focus`, `online`, `pageshow`) ส่ง ping ทันที ไม่ได้คำตอบใน 3 วินาทีก็ต่อใหม่ (`GameSocket.wake` ใน `lib/gameSocket.ts`) ต่อใหม่แล้วได้ `state` ล่าสุดเสมอ
-- **เสียงคนเข้าห้อง:** เมื่อคู่แข่งมานั่งหรือผู้ชมเข้ามาดู หน้าเว็บเล่นเสียงประตูเปิดแล้วกระดิ่งประตูดัง (`renderDoorSound` ใน `lib/sound.ts` สังเคราะห์ด้วย Web Audio, ตัดสินจาก `doorShouldRing` ใน `lib/presence.ts`) ใช้ตัวเปิด/ปิด "เสียงในเกม" เดียวกับเสียงวางหมาก
-  - กันเสียงดังซ้ำ: คนที่เข้ามาภายใน 20 วินาทีหลังมีคนออกถือเป็นคนเดิมที่หลุดแล้วต่อกลับ (หรือโหลดหน้าใหม่) กระดิ่งไม่ดัง และกระดิ่งดังห่างกันอย่างน้อย 3 วินาที
-  - กันเสียงสะสม: ถ้าเบราว์เซอร์ยังไม่ยอมให้เล่นเสียง (ผู้ใช้ยังไม่ได้กดอะไรในหน้า) เสียงครั้งนั้นถูกทิ้ง ไม่เก็บไว้เล่นทีหลัง ไม่งั้นเสียงทั้งหมดจะดังซ้อนกันตอนผู้ใช้กดครั้งแรก (`play` ใน `lib/sound.ts`)
-- **ห้องปิดเองหลังเกมจบ:** ครบ `Config.FinishedTTL` (env `FINISHED_TTL` ค่าเริ่มต้น `1m`) ห้องปิดแม้ยังมีคนอยู่ `state.closeIn` คือ ms ที่เหลือ หน้าเว็บนับถอยหลังบนกระดาน แล้วเล่นภาพปิดม่าน (`CurtainScreen.tsx`)
-- **รหัสห้องที่ไม่มี:** หน้าแรกถาม `GET /api/rooms/<รหัส>` (200 หรือ 404 ไม่ต้องมี token ใช้โควตาเดียวกับการขอเข้าห้องต่อ IP) แล้วแจ้งในหน้าแรกเลย ส่วนการเปิดลิงก์ของห้องที่ไม่มีแล้วแสดงหน้าม่านปิดพร้อมปุ่มสร้างห้องใหม่
+- **Untimed:** time control `none` (`hub.NoTimeControl`, `NO_TIME` on the web) can be chosen when creating a room. The clock does not count, no one loses on time, and the player bar shows ∞. Disconnecting from the game for too long still loses as before
+- **Time controls per standard rules (ordered by the project owner 2026-11-29 "adjust all of them"):**
+  - **Each game has its own time options** (`timeControlsFor` / `defaultTimeControl` in `web/src/lib/clock.ts`): international chess, Makruk and checkers 5+3, 10+0 (default), 15+10, untimed. Mak Neeb games are shorter: 3+2, 5+0 (default), 10+5, untimed. Go uses byo-yomi 5b20x3, 10b30x3 (default), 20b30x5, untimed. The server accepts every valid format for every game; the options are restricted on the web only
+  - **byo-yomi** is written as `"<minutes>b<seconds>x<periods>"` (main time 1–60 minutes, 5–120 seconds per period, 1–10 periods). When main time runs out, periods begin. Moving within a period gives a fresh full period for the next move; exceeding a period uses one up. Running out of the last period is a timeout. `state.clock.w/b` is the remaining time of the current period, and `state.clock.byo = {period, w: {periods, in}, b: {...}}`. The web page keeps counting the same way as the server (`clockSides`), shows the remaining periods as ×3 next to the time, and shows time within a period in orange. The snapshot stores `periodsWhite` / `periodsBlack`
+  - **International chess: if time runs out but the other side cannot possibly checkmate, the result is a draw** (FIDE article 6.9): the side with time left has only a king, or a king with a single knight or bishop, while the side out of time has a lone king (very rare positions where mate is possible only with the other side's cooperation count as mate being possible, as on typical chess sites). The result is recorded as `1/2-1/2` with reason `timeout`. Resigning and disconnecting still always lose
+- **Chess sets can only be chosen in the waiting room:** the web page sends `{"type":"set","set":"<set id>"}`. The server accepts it only from seated players and before the game starts, stores it in the snapshot and sends it back in `players.<color>.set`. There is no set picker during the game
+- **Board split in half by each side's set:** ranks 1–4 use the colors and pattern of the set White chose, ranks 5–8 those of Black. Each side's pieces use that side's set (`sideSets`, `halfOf` in `lib/pieceSets.tsx`), so everyone in the room sees the same board. A side that has not chosen uses the viewer's set. The piece style (`pieceStyles`) is still each viewer's own
+- **Coin at game start:** international chess and Makruk do a "random White/Black draw"; the coin has a white face and a black face and lands on the viewer's color. Checkers and Mak Neeb still do "who goes first" (`lib/toss.ts`)
+- **Square highlights (gold frame, no filled squares, no dots, no arrows):** every highlight is a frame laid over the square with a transparent center, so the board set's colors and pattern stay fully visible (set by the project owner 2026-11-28: filling the whole square spoils the board's gimmick, and highlights must be pretty, playful, prominent and on-theme). Reachable squares get a gold frame with sparkles at the corners and a gentle pulsing glow. The selected piece gets a thick gold frame with a glow under the piece. The last move gets a dashed gold frame like stitching. The red tone is used for a king or Khun in Check and for everything that is a capture (the square moved to for a capture, and a piece that will be captured even when it is not on the destination square, e.g. en passant, jump captures, custodian captures). The glow inside the frame is pale gold on light squares and soft white on dark squares, because translucent gold on a blue or green square turns gray. Users who set reduced motion do not see the pulsing glow. The project owner had dots and arrows removed because they did not fit the theme (2026-11-27)
+- **Switching devices (set by the project owner 2026-11-28):** seats are already tied to the user ID, so a logged-in user can leave on one device and join the same room from another device and get the same seat immediately. If they join while the other device is still in the room, the device that joined later is asked whether to move play to this device. Move = the previous device leaves the room; don't move = this device goes back to the home page
+  - The web page generates a random device id stored in localStorage (`lib/device.ts`, not an identity) and sends it with `join` as the `device` field (optional, `^[A-Za-z0-9_-]{8,40}$`). Other tabs of the same browser get the same id and are therefore not asked, and older web page versions that do not send an id are not asked either
+  - The server sends `you.elsewhere = true` to a connection that joins while the same user has a connection from another device in the room (only to the device that joined later, and only while that other device is still there)
+  - The web page sends `{"type":"takeover"}`; the server removes the user's connection from the other device from the room, sends it `{"type":"moved"}`, then disconnects it within 2 seconds. A web page that receives `moved` stops connecting permanently (it does not reconnect on its own, otherwise the two devices would fight over the room) and shows a "ย้ายไปเล่นที่อีกเครื่องแล้ว" ("Moved to play on another device") page, from which the user can move back
+  - Seat, color, clock and the disconnect countdown do not change. The opponent does not see a disconnect, because the user is still connected through the new device
+  - Guest players have a per-browser identity, so they cannot switch devices; they must log in to the same account on both devices
+- **Thai line breaking (set by the project owner 2026-11-28):** browsers break Thai lines using their own dictionaries, which split compound words into sub-words ("เจ้า|ป่า" "หมาก|รุก" "ผู้|เล่น") and do not know phrases ("ที|ละ" "ไม่|ได้"). So we do two things
+  - **Short, prominent text** (lines in the character cut-in scene): line break points are set by hand, word by word, and the browser is not allowed to break
+  - **Long text** (rules page, terms, piece descriptions): `keepThaiWords` (`lib/thaiBreak.ts`) inserts the word joiner U+2060 at the joints inside compound words, so the browser cannot break in the middle of those words (tested in real browsers). The word list is in `lib/thaiCompounds.ts`, generated by `web/scripts/thai-compounds.mjs` from iApp Technology's OpenThai2.0-LATTE-WordSeg-Lite word segmenter (a CC BY-SA 4.0 model run offline on CPU with Python). It is a development-time tool, not part of the build: **when you change long text on the site, rerun the script and check the list by eye**. The segmenter only knows word boundaries and does not help with phrases (tested: it splits "ที|ละ" and "ไม่|ได้" just like the browser)
+- **Text on the site (set by the project owner 2026-11-28):** write naturally, the way a Thai person writes for players to read. Do not use em dashes (—), en dashes (–) or middle dots (·) to separate text; write a sentence or use a space instead. Game results say who did what, e.g. "คุณชนะ คู่แข่งหมดเวลา" ("You win, your opponent ran out of time"), not "คุณชนะ — หมดเวลา" ("You win — timeout")
+- **Hovering a piece:** highlights the squares that piece can move to, fainter than when selected (`reachOf` in `lib/moves.ts`), and shows the piece's name, side and a short description of how it moves (text from `lib/rules.ts`) in a gold-framed paper tag next to the hovered piece, with a pointer to the piece (set by the project owner 2026-11-28: show it right next to the piece; it used to be at the bottom edge of the board and in the side panel). The tag can sit on any of the four sides of the square; the side chosen is inside the board and covers the fewest highlighted squares (`placeTag` in `lib/pieceTag.ts`). It works for both sides' pieces. The side to move gets its actual legal moves. For the side not to move: international chess computes it on the web page by switching sides; other games use `reach` sent by the server with `state` (`Engine.Reach`: squares by the piece's movement pattern, without checking whether its own king would be in check; for display only)
+- **Chat button:** the opponent's bar has a "แชท" ("Chat") button with a label and a new-message count (the opponent's picture can still be clicked to open it as before)
+- **Spectator seating:** `state.spectators` (name, picture, at most 12 people, no user ID) and `state.watching` (total count) are the people who have the room open and are not players. One person with several tabs counts once. The web page draws them as a grandstand (`Stands.tsx`) with seats, popcorn and soda, both in the waiting room and beside the board
+- **Rematch in the same room:** after the game ends, players send `{"type":"rematch"}`. Once both have clicked (and both are still connected), a new game starts in the same room: board and clock reset, sides are drawn again, then the coin is tossed again. Chess sets and chat stay. `state.rematch` is the colors of those who have clicked; `state.round` increments every game. Leaving the room counts as withdrawing the request, and the other side sees the message "คู่แข่งออกจากห้องไปแล้ว" ("Your opponent has left the room") (from `players.<color>.connected`); the rematch button is disabled until they come back. After clicking, the room stays open waiting for the other person for at least 20 seconds. Each game is saved separately in the `games` table
+- **Malformed room codes:** once all 6 characters are entered, the join button can always be clicked. A code that does not fit the room-code format (contains 0 O 1 I L, or is all letters) shows "ไม่พบห้องรหัสนี้" ("No room with this code") on the home page immediately without asking the server (previously the button was disabled with no explanation)
+- **Collectible cards (`FableCard`, `GameCard`, set by the project owner 2026-11-28):** set images in the collection and game images on the game selection page are collectible cards, following the target image the owner sent (a lion card hugging the king piece, with a small mouse standing on its head): the set's dark color across the whole card with a faint diamond pattern, glowing four-point stars scattered around, a gold-line frame, and a large cream name ribbon at the bottom (the name is real text). The set card frame is drawn in code as SVG and CSS, sized relative to the card width. **Set cards (ordered by the project owner 2026-11-28 to be based on the newly drawn set characters):** the drawn king pieces of both sides (`/pieces/<set>-<side>-K.webp`) stand together, Black larger at the back right, White in front on the left, so the characters on the card are the same as the pieces on the board. **Game cards (ordered by the project owner 2026-11-28):** only the pieces of that game, no fable characters, because characters belong to piece sets, not games. Each game has its own color (international = blue, Thai = brown, checkers = green, Neeb = purple). **Game selection tiles (ordered by the project owner 2026-11-29: "ลดความเป็นการ์ดลง bg น้อยลง ให้เน้นตัวหมากและ text" — "make it less card-like, less bg, focus on the pieces and text"):** the game selection page no longer uses collectible cards. Each game is a tile with a plain paper background and a thin border, with a group of drawn pieces on a transparent background (`web/public/cards/pieces-<game>.webp`, shown with `GameArt`) placed on a single light-colored circle in the game's color. Below the image are the game name in large type and a short description. No gold frame, stars or ribbon. The piece images were redrawn by AI from the old card images, keeping only the pieces on a plain background, then the background was cut out with `web/scripts/pieces/cut_group.py` and scaled with `install_game.py`. Collectible cards are still used for piece sets in the collection as before. The full game card files (`game-*.webp`) are still in the project but unused. All four games have images. A newly added game without an image file uses two-colored pieces drawn in code, placed side by side on the same colored circle
+- **AI-drawn artwork as real image files (set by the project owner 2026-11-28):** the owner felt the characters drawn in code were "ออกแบบเป็นก้อน ๆ" ("designed as blobs") and did not look like the target image, so AI-drawn images (Canva) are used as files in the project, gradually replacing the images drawn in code
+  - **Cards:** `web/public/cards/*.webp` (533 × 800); the whole card is an image with an empty ribbon in it, and the name is real text laid on top (`GAME_ART` in `FableCard.tsx` stores the ribbon position of each image). Game card images contain only pieces, and all four games have one (international: king, queen, knight; Thai: three gold pieces; checkers: a stack of pieces with a king on top; Neeb: a dark piece sandwiched between two white pieces). A newly added game without a file uses a card drawn in code that places the game's two-colored pieces in the center of the card
+  - **Pieces:** `web/public/pieces/<set>-<side>-<type>.webp` (512 × 512, transparent background). The set's characters are dressed as each piece type (wearing a crown, inside a tower, riding a hobby horse). Used when the player chooses the "ตัวละครนิทาน" ("Fable character") style for that piece type. **Round piece-type badge (ordered by the project owner 2026-11-29: during play, have a round icon in the top-right corner of the square showing which piece it is):** every drawn piece type, pawns included, has a round ivory badge with a gold rim showing the piece symbol (♔ ♕ ♖ ♗ ♘ ♙) in the top-right corner of the square. Classic pieces have no badge because their shape already shows the type. The top-left corner of a square holds the rank number and the bottom-right corner the file letter, so the badge goes in the top-right to avoid overlap. The list of sets and sides that have files is `ART_PIECES` in `pieceSets.tsx`; sets without files still use the pieces drawn in code
+  - **How piece files are made:** have AI draw one sheet with six pieces on a single-color background, then cut it into individual pieces with a two-step script in `web/scripts/pieces/`. Since the images are image files they cannot change color per set; each set must be drawn separately
+    - `cut2.py` splits the six pieces into full-size PNGs: removes the background by flood-filling from the image edges, cleans up background bits clinging to the edges, drops decorative stars and small stray fragments, and punches out background trapped in closed gaps (jug handles, between legs). The punch mode has three levels: `0` no punching (background color matches the character's color or the pupils, e.g. the lion and crow sheets, where punching would eat the mane or pupils), `1` punch only thick blobs, `2` punch every background-colored pixel (the character has no colors close to the background at all, e.g. the cream mouse on a blue background)
+    - `finish.py` redoes the sticker border: shrinks the old edge by 2 pixels, then backs it with a cream sheet expanded equally on all sides, so the border is smooth and evenly thick all around. Narrow gaps that were punched out are filled with the border color like a real sticker. Then all six pieces are scaled by the same ratio (so the pawn is smaller than the king, as on the sheet)
+    - `cut_alpha.py` is used instead of `cut2.py` when the sheet the AI delivered already has a transparent background (this happened with sheets drawn later): it separates the pieces directly from the sheet's alpha channel, so the edges have no background bits at all. First check that the file has alpha 0 at the image corners
+    - **Stickers have no holes:** `finish.py` fills the border color into every fully enclosed transparent gap (between tail and body, inside jug handles, between legs), because on the board the square's color would show through the hole and reviewers see it as leftover background
+    - Spot-fix scripts for PNGs in the working folder (run before `finish.py`): `inpaint.py` removes lines or spots and fills with surrounding colors, `paint.py` paints over a polygon, `tint.py` changes the fill color of parts paler than the body, `stroke.py` draws extra outline, `polyclear.py` clears an area to transparent, `creamspecks.py` cleans floating specks in the cream border, `coolhalo.py` and `coolfill.py` clean gray smudges along the edges of blue-background sheets, `newstick.py` replaces a bent hobby-horse stick with a straight one. Painting by brightness range alone easily goes wrong (it once painted over a crown and the cream border); always add a color condition and check the result before installing
+  - **Acceptance criteria for AI artwork (set by the project owner 2026-11-28 after zooming in and finding defects):** check every piece at full size before accepting, and have another AI that has not seen the work review it again. Things that fail: wrong number of ears, arms, legs or tails, or left/right pairs that don't match; impossible objects (a hobby horse in two pieces, a three-legged horse); white light streaks on dark fur; parts whose color does not match the body (a white tail tip on a body with a blue mane, legs paler than the torso); bits of the sheet's background inside a piece; broken or stair-stepped edges. Drawing prompts must state anatomy explicitly (two ears, two arms, two legs, one tail; a hobby horse is a horse head on a single stick). Asking the AI to fix things on the existing sheet works when fixing one piece at a time; fixing several pieces in one prompt usually falls short
+- **Character cut-in scene (`CutIn`, set by the project owner 2026-11-28, inspired by card games where a character fills the screen when a big combo is played):** on a capture, the capturing piece pops up large on a colored band across the middle of the board (the band and text are not slanted; the project owner felt slanting looked bad) with large words the character says to the opponent, based on the fable of that set, e.g. the lion "คราวนี้ไม่ปล่อยนะ" ("This time I won't let you go"), the mouse "แทะบ่วงขาดแล้ว!" ("I've gnawed through the snare!") (the project owner does not want animal sounds; see `FABLE_LINES` in `fables.tsx`). Each character has five lines by moment: capturing a pawn, capturing a piece above a pawn, capturing the queen, Check and Checkmate. The story escalates from the start of the fable to its moral. A line takes at most two lines of text, and **line break points are defined with the line itself** (the `|` marker in `FABLE_LINES`) so breaks fall at phrase boundaries, because the browser's automatic line breaking splits Thai words in the middle (e.g. "แทะที / ละเส้น"). A small tag names the captured piece ("กินเบี้ย" "กินม้า" "กินควีน" — "captures pawn", "captures knight", "captures queen") or "Check!" / "Checkmate!", with the text centered in the tag both horizontally and vertically. The scene also appears on Check, and when it appears, the old effect's center-of-board tag does not appear as well, and the small tag above the line says what happened ("กินหมาก" ("Capture") or "Checkmate!"). The text sits in the middle of the half of the band opposite the character, with size fitted to that half, with light slashes and shooting stars passing through, and disappears on its own after 1.15 seconds. Winning on the board (Checkmate) uses the same scene, larger, for 2.5 seconds. The character is the piece that just moved (sets with artwork use the image of that piece type, each type having its own pose). The band is that side's color. The viewer's character comes from the right, the opponent's from the left. It is purely decorative and does not accept clicks. It can be turned off by setting the effect for that event to "ไม่มี" ("None"), and users who turn off motion do not see this scene
+- **Poses and expressions of drawn pieces (set by the project owner 2026-11-28):** each piece type must have its own pose and expression, and the two sides must not look the same (lion and mouse set: the lion is dignified and serious, the mouse mischievous and playful)
+- **Chibi fable characters (`lib/heroes.tsx`, `heroSvg`, ordered by the project owner "ออกแบบให้หมดเลย" ("design all of them") 2026-11-28):** the characters of all 12 sets, one per side, 24 in total, redrawn in code as SVG in the same style as the cards (big eyes, red cheeks, thick outlines, flat colors). Animals use that side's piece color; objects (sun, golden egg, cheese, grapes) use their own colors. They are used as illustrations everywhere a set or player appears: collectible cards in the collection, set picker buttons, waiting-room seats (two characters of the chosen set, because which side the player will get is not yet known, so the server sends `set` with the seat in `lobby.seats` and sends a new state when someone picks a set), the game intro scene, the player bar beside the board when there is no profile picture, and the game-over popup. **Since 2026-11-29 every place in this list uses the set's drawn king image instead** (`characterSvg(set, color, 'K')`; the project owner ordered the whole system to be based on the newly drawn set characters): the intro scene and game-over popup show the full king, while small circles (profile placeholder, set picker button, waiting-room seat) zoom in to show only the head and crown. **Choosing a set in the waiting room (`PiecePicker`, ordered by the project owner 2026-11-29: no scrolling; show the set currently chosen, then pick another from a popup list):** the set panel has a single button showing the set in use (the two sides' king faces in circles, the set name and "กดเพื่อเปลี่ยนชุด" ("Tap to change set")). Clicking it opens a popup listing all 12 sets, split into "ชุดของฉัน" ("My sets", the saved slots) and "ชุดอื่น ๆ" ("Other sets"). The set in use has a check mark. Choosing a saved set just switches slots; choosing a new set adds a new slot if there are fewer than five, otherwise it replaces the set in the slot in use (`withChosenSet`). There is no longer a row of buttons to swipe left and right on any screen size. Characters drawn in code remain as a fallback for sets without image files. **Pawns on the board still use the old image** (`fables.tsx`), because on the board they must be recognizable as pawns and readable at small sizes
+- **Silently dead connections:** a WebSocket that seems open may already be dead without the browser reporting it (phone screen off, app switch, switching between Wi-Fi and mobile data), and the screen would freeze until reloaded. So the web page (1) sends `{"type":"ping"}` every 5 seconds and the server replies `{"type":"pong"}`; if nothing is heard for 12 seconds the connection is considered dead and reconnects on its own, (2) when the page comes back or the network returns (`visibilitychange`, `focus`, `online`, `pageshow`) it sends a ping immediately, and if there is no reply within 3 seconds it reconnects (`GameSocket.wake` in `lib/gameSocket.ts`). After reconnecting it always receives the latest `state`
+- **Room arrival sound:** when the opponent takes a seat or a spectator comes to watch, the web page plays a door-opening sound followed by a door chime (`renderDoorSound` in `lib/sound.ts`, synthesized with Web Audio, decided by `doorShouldRing` in `lib/presence.ts`). It uses the same "เสียงในเกม" ("In-game sound") on/off toggle as the piece-placing sound
+  - Avoiding repeated sounds: someone who arrives within 20 seconds after someone left is treated as the same person who disconnected and reconnected (or reloaded the page), so the chime does not ring, and chimes ring at least 3 seconds apart
+  - Avoiding piled-up sounds: if the browser does not yet allow audio (the user has not clicked anything on the page), that sound is dropped rather than saved to play later; otherwise all the sounds would play on top of each other when the user first clicks (`play` in `lib/sound.ts`)
+- **Rooms close on their own after the game ends:** after `Config.FinishedTTL` (env `FINISHED_TTL`, default `1m`) the room closes even if people are still in it. `state.closeIn` is the ms remaining; the web page counts down on the board, then plays a curtain-closing animation (`CurtainScreen.tsx`)
+- **Nonexistent room codes:** the home page asks `GET /api/rooms/<code>` (200 or 404, no token required, uses the same per-IP quota as join requests) and reports it right on the home page. Opening the link of a room that no longer exists shows the closed-curtain page with a button to create a new room
 
-### โยนเหรียญหาคนเริ่มก่อน
-- ใครเริ่มก่อนถูกสุ่มที่เซิร์ฟเวอร์ตอนคู่แข่งเข้าห้อง (สุ่มที่นั่ง ฝั่งขาวเดินก่อน) หน้าเว็บไม่มีส่วนในการสุ่ม
-- เมื่อเกมเริ่ม หน้าเว็บเล่นภาพเหรียญถูกดีดขึ้น หมุน ตกลงมาโคลงเคลง แล้วหยุดที่ด้านที่ออก (`CoinToss.tsx`, การเคลื่อนไหวอยู่ใน CSS) ผู้เล่นเห็นด้าน "คุณ" / "คู่แข่ง" ผู้ชมเห็น "ขาว" / "ดำ" แตะเพื่อข้ามได้ และพื้นหลังทึบเพื่อไม่ให้กระดานข้างหลังบอกผลก่อนเหรียญหยุด
-- เซิร์ฟเวอร์ยังไม่เริ่มนับนาฬิกาในช่วงนี้: `Config.StartDelay` (env `START_DELAY` ค่าเริ่มต้น `5s`, `0s` = ปิด) และส่ง `clock.delay` (ms ที่เหลือก่อนเริ่มนับ) มากับ `state` การโยนเหรียญจึงไม่กินเวลาของใคร ถ้าเดินก่อนครบเวลา นาฬิกาเริ่มตามปกติ
-- **ฉากหนังสือนิทาน (เจ้าของโปรเจกต์กำหนด 2026-11-28: หน้าสุ่มฝ่ายเดิมธรรมดาเกินไป อยากได้ความรู้สึกว่ากำลังเข้าสู่โลกนิทาน):** พื้นหลังเป็นท้องฟ้ายามค่ำมีดาวระยิบ ขึ้นคำว่า "กาลครั้งหนึ่ง" กับประโยคจากตัวละครของสองฝั่ง เช่น "ลมเหนือได้พบกับหนู" (`FABLE_CAST` ของชุดที่แต่ละฝั่งเลือก) หนังสือเปิดออก หน้าซ้ายขวาเป็นผู้เล่นสองฝั่งกับตัวละครนิทานของตัวเอง (ผู้เล่นเห็นตัวเองอยู่หน้าซ้าย ผู้ชมเห็นฝ่ายขาวอยู่หน้าซ้าย) เหรียญถูกโยนเหนือสันหนังสือ พอเหรียญหยุด ริบบิ้นบอกฝ่ายขึ้นที่หน้าของแต่ละคน แล้วภาพพุ่งเข้าไปในหนังสือก่อนเผยกระดาน รวม 4.8 วินาที (`TOSS_TOTAL_MS`) จึงเพิ่ม `START_DELAY` จาก 3.5 เป็น 5 วินาที แตะเพื่อข้ามได้เหมือนเดิม
-- ภาพเล่นเฉพาะเมื่อได้ `state` ที่ `ply = 0` และ `clock.delay` ยังเหลือพอ การโหลดหน้าใหม่กลางเกมจึงไม่เล่นซ้ำ
+### Coin toss to decide who goes first
+- Who goes first is randomized on the server when the opponent joins the room (random seats; White moves first). The web page plays no part in the randomization
+- When the game starts, the web page plays an animation of a coin being flipped up, spinning, falling and wobbling, then stopping on the side that came up (`CoinToss.tsx`, motion in CSS). Players see the faces "คุณ" ("You") / "คู่แข่ง" ("Opponent"); spectators see "ขาว" ("White") / "ดำ" ("Black"). Tap to skip. The background is opaque so the board behind it does not reveal the result before the coin stops
+- The server does not start the clock during this period: `Config.StartDelay` (env `START_DELAY`, default `5s`, `0s` = off), and it sends `clock.delay` (ms remaining before counting starts) with `state`, so the coin toss does not eat anyone's time. If someone moves before the time is up, the clock starts as normal
+- **Storybook scene (set by the project owner 2026-11-28: the old side-draw screen was too plain; they wanted a feeling of entering a fairy-tale world):** the background is a night sky with twinkling stars, showing the words "กาลครั้งหนึ่ง" ("Once upon a time") and a sentence from the two sides' characters, e.g. "ลมเหนือได้พบกับหนู" ("The North Wind met the Mouse") (`FABLE_CAST` of the set each side chose). A book opens; the left and right pages are the two players with their own fable characters (players see themselves on the left page; spectators see White on the left page). The coin is tossed above the book's spine. When the coin stops, a ribbon announcing the side appears on each person's page, then the view zooms into the book before revealing the board, 4.8 seconds in total (`TOSS_TOTAL_MS`), so `START_DELAY` was raised from 3.5 to 5 seconds. Tap to skip as before
+- The animation plays only when a `state` arrives with `ply = 0` and enough `clock.delay` left, so reloading the page mid-game does not replay it
 
-### การตรวจกติกาด้วยการเล่นสุ่ม
-- `server/internal/game/playout_test.go` ให้เครื่องเล่นสุ่มเกมละ 400 เกม (seed คงที่) แล้วตรวจสิ่งที่ต้องจริงเสมอ: ตาเดินในรายการ `legal` ถูกรับทุกตา ตาเดินนอกรายการถูกปฏิเสธโดยกระดานไม่เปลี่ยน ไม่มีหมากเพิ่ม ฝ่ายที่เดินไม่เสียหมากตัวเอง ขุนไม่ถูกทิ้งให้ถูกรุก หมากฮอสอยู่บนช่องสีเข้มและกินทีละตัว เกมจบได้เสมอ และเล่นซ้ำจากบันทึกได้ตำแหน่งเดิม
-- `web/src/lib/fixtures/preview.json` คือตำแหน่งจากเกมสุ่มที่สร้างโดยกติกาฝั่งเซิร์ฟเวอร์ ใช้ตรวจว่าการแสดงผลล่วงหน้าของหน้าเว็บให้กระดานตรงกับเซิร์ฟเวอร์ทุกตา ถ้าแก้กติกาแล้ว test ฝั่ง Go จะบอกให้สร้างใหม่ด้วย `go test ./internal/game -run TestPreviewFixtures -update`
+### Rule checking by random play
+- `server/internal/game/playout_test.go` has the computer play 400 random games per game type (fixed seed) and checks things that must always hold: every move in the `legal` list is accepted, moves outside the list are rejected without changing the board, no pieces are added, the moving side does not lose its own pieces, the king is not left in check, checkers pieces stay on dark squares and capture one at a time, games always end, and replaying from the record gives the same position
+- `web/src/lib/fixtures/preview.json` holds positions from random games generated by the server-side rules, used to check that the web page's preview produces the same board as the server on every move. If the rules change, the Go test will say to regenerate it with `go test ./internal/game -run TestPreviewFixtures -update`
 
-### หน้าเครดิต (`/credits`) และหน้าแกลเลอรี (`/gallery`)
-เจ้าของโปรเจกต์ให้แยกเป็นสองหน้า (2026-11-26): **เครดิต** แสดงทีมงานแยกตามบทบาท ส่วน**แกลเลอรี**แสดงตัวละคร OC (ตารางเลือกตัว เวที ตัวกรองเจ้าของ) ทั้งสองหน้าใช้ข้อมูลชุดเดียวกันจาก `/api/credits` มีปุ่มไปหากัน และมีลิงก์จากท้ายหน้าแรก รายละเอียดด้านล่างที่พูดถึงตัวละครหมายถึงหน้าแกลเลอรี
-- **หน้าเครดิตเป็นกระดานหมากรุกสามมิติ** (เจ้าของโปรเจกต์กำหนด 2026-11-26): กระดานเอนด้วย CSS 3D มองจากด้านข้าง ทีมงานยืนกระจายตามช่อง สองฝั่งประจันหน้ากัน แต่ละคนแสดงรูป ชื่อ บทบาท และชื่อบัญชี กลุ่มลำดับที่ 1, 3, ... อยู่ฝั่งซ้าย กลุ่มที่ 2, 4, ... อยู่ฝั่งขวา คนที่อยู่หลายกลุ่มยืนช่องเดียวและแสดงทุกบทบาท ฝั่งหนึ่งยืนได้ 16 คน ที่เหลือแสดงเป็นรายการใต้กระดาน (`boardLayout` ใน `lib/credits.ts`) จอแคบกว่า 720px กระดานเป็นแนวตั้ง สองฝั่งอยู่ไกลกับใกล้แทนซ้ายกับขวา เพื่อให้ช่องใหญ่พอสำหรับป้ายชื่อ
-- **รูปของคน:** คนในเครดิตใส่รูปได้จากหน้าจัดการ (แท็บ "คน") ใช้กลไกเดียวกับรูปตัวละคร: `PUT`/`DELETE /api/admin/credits/{ocs|people}/{id}/image?rev=N` รูปที่ถูกเปลี่ยนหรือเอาออกถูกลบจากที่เก็บ ไม่มีรูปจะแสดงตัวอักษรย่อบนวงกลมสี
+### Credits page (`/credits`) and gallery page (`/gallery`)
+The project owner had this split into two pages (2026-11-26): **Credits** shows the team grouped by role, and the **Gallery** shows the OC characters (character select grid, stage, owner filter). Both pages use the same data from `/api/credits`, have buttons linking to each other, and are linked from the bottom of the home page. Details below that mention characters refer to the gallery page
+- **The credits page is a 3D chessboard** (set by the project owner 2026-11-26): the board is tilted with CSS 3D and viewed from the side, with team members standing across the squares, two sides facing each other. Each person shows a picture, name, role and account name. Groups 1, 3, ... are on the left side, groups 2, 4, ... on the right. A person in several groups stands on one square and shows all roles. One side holds 16 people; the rest are listed below the board (`boardLayout` in `lib/credits.ts`). On screens narrower than 720px the board is vertical, with the two sides far and near instead of left and right, so the squares are big enough for name tags
+- **People's pictures:** people in the credits can have pictures added from the admin page ("คน" ("People") tab), using the same mechanism as character pictures: `PUT`/`DELETE /api/admin/credits/{ocs|people}/{id}/image?rev=N`. Pictures that are replaced or removed are deleted from storage. With no picture, initials are shown on a colored circle
 
-ตามไฟล์ต้นแบบฉบับที่สอง (2026-11-26): การ์ดทีมแยกตามบทบาท ตัวกรองเจ้าของ ตารางเลือกตัวละคร OC แบบเกมต่อสู้ เวทีตัวละครที่มีแถบเฉียงสีประจำตัว เลขลำดับ และป้ายชื่อเอียง
+Following the second version of the prototype file (2026-11-26): team cards grouped by role, an owner filter, a fighting-game-style OC character select grid, a character stage with a diagonal band in the character's color, a number, and a slanted name tag.
 
-- **ข้อมูลจริงเก็บในฐานข้อมูลและแก้จากหน้าจัดการข้อมูล (`/backstage`)** ถ้ายังไม่เคยมีใครบันทึก หน้านี้แสดงข้อมูลตัวอย่างจากต้นแบบ (`SAMPLE_CREDITS` ใน `web/src/lib/credits.ts`)
-- คนที่ `link` ว่างจะแสดงเป็นกล่องธรรมดา ไม่เป็นลิงก์ (ลิงก์ตัวอย่างของต้นแบบที่ชี้ไป example.com ไม่ได้นำมาใช้) ลิงก์รับเฉพาะ http(s) และเปิดแท็บใหม่
-- รูปตัวละคร: อัปโหลดจากหน้าจัดการข้อมูล เซิร์ฟเวอร์เก็บและเสิร์ฟเองที่ `/api/content-images/<รหัส>` (security headers ไม่ให้โหลดรูปจากโดเมนอื่น) ถ้าไม่มีรูปจะแสดงอักษรตัวแรกของชื่อ (ข้ามสระนำหน้า) ต้นแบบใช้ช่องลากรูปมาวาง (`image-slot`) ซึ่งเป็นเครื่องมือของโปรแกรมออกแบบ ใช้บนเว็บจริงไม่ได้
-- ทำจากรายการปรับปรุงด้วย: รูปหน้าในการ์ดเลือกตัว (เมื่อมี `image`) การเคลื่อนไหวตอนสลับตัว (ภาพเข้าจากขวา ป้ายชื่อเข้าจากซ้าย) และเลือกตัวด้วยปุ่มลูกศร
-- แถบเฉียงใช้เฉพาะหน้านี้ ไม่ใช้ในหน้าอื่น
+- **Real data is stored in the database and edited from the admin page (`/backstage`).** If no one has saved anything yet, this page shows sample data from the prototype (`SAMPLE_CREDITS` in `web/src/lib/credits.ts`)
+- People with an empty `link` are shown as a plain box, not a link (the prototype's sample links pointing to example.com were not carried over). Links accept only http(s) and open in a new tab
+- Character pictures: uploaded from the admin page; the server stores and serves them itself at `/api/content-images/<id>` (security headers do not allow loading images from other domains). With no picture, the first letter of the name is shown (skipping leading vowels). The prototype used a drag-and-drop image slot (`image-slot`), which is a design-tool feature and cannot be used on the real site
+- Also built from the improvement list: face pictures in the character select cards (when `image` exists), animation when switching characters (the image enters from the right, the name tag from the left), and selecting characters with arrow keys
+- The diagonal band is used only on this page, not on other pages
 
-### หน้าจัดการข้อมูล (`/backstage`)
-ผู้ดูแลแก้ข้อมูลหน้าเครดิตได้จากหน้าเว็บ: คน กลุ่มทีม ตัวละคร OC ลำดับ และรูปตัวละคร
+### Admin page (`/backstage`)
+Admins can edit credits page data from the web: people, team groups, OC characters, order, and character pictures.
 
-**ที่อยู่ของหน้า:** `/backstage` (ตั้งที่ `ADMIN_PATH` ใน `web/src/lib/router.ts`) ไม่ใช้ `/admin` เพื่อให้เดาไม่ง่าย ซึ่งเป็นแค่การลดคนลองเข้า ไม่ใช่การป้องกัน การป้องกันจริงคือการตรวจสิทธิ์ที่เซิร์ฟเวอร์ ส่วน API ยังอยู่ใต้ `/api/admin/` ตามเดิม
+**Page path:** `/backstage` (set by `ADMIN_PATH` in `web/src/lib/router.ts`). `/admin` is not used so the path is not easy to guess, which only reduces casual attempts and is not protection. The real protection is the permission check on the server. The API remains under `/api/admin/` as before
 
-**ใครเป็นผู้ดูแล:** ตั้ง `ADMIN_EMAILS` ใน `server/.env` (หรือ Fly secret) เป็นอีเมลคั่นด้วย comma เช่น `ADMIN_EMAILS=a@example.com, b@example.com` ไม่สนตัวพิมพ์เล็กใหญ่ ต้องรีสตาร์ตเซิร์ฟเวอร์หลังแก้ ถ้าไม่ตั้ง จะไม่มีใครแก้ได้
+**Who is an admin:** set `ADMIN_EMAILS` in `server/.env` (or a Fly secret) to comma-separated emails, e.g. `ADMIN_EMAILS=a@example.com, b@example.com`. Case-insensitive. The server must be restarted after changes. If not set, no one can edit
 
-**คำเตือนเรื่องอีเมล:** สิทธิ์ผูกกับอีเมลในบัญชี Supabase ถ้าปิด "Confirm email" ไว้ ใครก็สมัครบัญชีด้วยอีเมลอะไรก็ได้โดยไม่ต้องยืนยัน ดังนั้น
-- ใส่ใน `ADMIN_EMAILS` เฉพาะอีเมลที่**สมัครบัญชีไว้แล้ว** (อีเมลที่มีบัญชีแล้วสมัครซ้ำไม่ได้) หรือ
-- เปิด "Confirm email" ใน Supabase ก่อนขึ้นระบบจริง ซึ่งปลอดภัยกว่า
+**Warning about email:** permissions are tied to the email in the Supabase account. If "Confirm email" is turned off, anyone can sign up with any email without confirming it. Therefore
+- Put only emails that **already have an account** in `ADMIN_EMAILS` (an email that already has an account cannot sign up again), or
+- Turn on "Confirm email" in Supabase before going live, which is safer
 
-**การป้องกัน**
-- เซิร์ฟเวอร์ตรวจสิทธิ์ทุกคำขอใต้ `/api/admin/` จากอีเมลใน JWT ที่ Supabase ลงลายเซ็น ไม่รับอีเมลจากที่อื่น ผู้เล่นรับเชิญเป็นผู้ดูแลไม่ได้ การซ่อนเมนูในหน้าเว็บเป็นแค่ความสะดวก
-- ข้อมูลทุกช่องถูกตรวจที่เซิร์ฟเวอร์ (`server/internal/content`): ความยาว อักขระควบคุม สีต้องเป็น `#rrggbb` ลิงก์ต้องเป็น http(s) รูปต้องเป็นรูปที่อัปโหลดผ่านเซิร์ฟเวอร์นี้ และการอ้างถึงคนต้องมีอยู่จริง หน้าเว็บกรองสี ลิงก์ และที่อยู่รูปอีกชั้นก่อนแสดง
-- รูปรับเฉพาะ PNG/JPEG ไม่เกิน 3MB และ 1600px ถูกถอดรหัสและเข้ารหัสใหม่ก่อนเก็บ (ทิ้ง EXIF และข้อมูลแฝง) หน้าเว็บย่อเป็นไม่เกิน 1000px ก่อนส่ง
-- บันทึก user ID ของผู้ดูแลที่แก้ล่าสุดไว้ในฐานข้อมูล และ log ทุกครั้งที่บันทึก (ไม่ log อีเมล)
+**Protection**
+- The server checks permissions on every request under `/api/admin/` using the email in the Supabase-signed JWT, and accepts the email from nowhere else. Guest players cannot be admins. Hiding the menu on the web page is only a convenience
+- Every field is validated on the server (`server/internal/content`): length, control characters, colors must be `#rrggbb`, links must be http(s), images must be images uploaded through this server, and references to people must exist. The web page filters colors, links and image paths again before display
+- Images accept only PNG/JPEG up to 3MB and 1600px, and are decoded and re-encoded before storage (dropping EXIF and hidden data). The web page scales them to at most 1000px before sending
+- The user ID of the admin who last edited is saved in the database, and every save is logged (emails are not logged)
 
-**หน้าตาของหน้าจัดการ**
-- แท็บ 3 หมวด (คน / กลุ่มทีม / ตัวละคร OC) ติดขอบบนเมื่อเลื่อน แต่ละแท็บบอกจำนวนรายการ และมีจุดสีชมพูถ้าหมวดนั้นมีรายการที่ยังไม่ได้บันทึก ทุกหมวดอยู่ในหน้าตลอด สิ่งที่พิมพ์ค้างไว้จึงไม่หายเมื่อสลับแท็บ
-- แต่ละรายการเป็นแถวสรุปบรรทัดเดียว (รูปย่อ ชื่อ ข้อมูลสั้น ๆ ปุ่มย้ายขึ้นลง) กด "แก้ไข" หรือกดที่ชื่อเพื่อกางฟอร์ม รายการที่เพิ่งเพิ่มจะกางรอไว้ และรายการที่พิมพ์ค้างไว้พับไม่ได้จนกว่าจะบันทึกหรือกด "ยกเลิกที่พิมพ์"
-- ปุ่มลบอยู่ในฟอร์มที่กางแล้วและต้องกดยืนยันอีกครั้ง เพื่อไม่ให้กดพลาดจากหน้ารายการ
-- แถบล่างบอกจำนวนรายการที่ยังไม่ได้บันทึกและผลของคำสั่งล่าสุด
+**Admin page layout**
+- 3 category tabs (People / Team groups / OC characters) that stick to the top when scrolling. Each tab shows its item count and has a pink dot if the category has unsaved items. All categories stay on the page the whole time, so unsaved typing is not lost when switching tabs
+- Each item is a one-line summary row (thumbnail, name, short info, move up/down buttons). Click "แก้ไข" ("Edit") or the name to expand the form. A newly added item is expanded and waiting, and an item with unsaved typing cannot be collapsed until it is saved or "ยกเลิกที่พิมพ์" ("Discard changes") is clicked
+- The delete button is inside the expanded form and requires a second confirmation, to avoid mis-clicks from the list
+- The bottom bar shows the number of unsaved items and the result of the latest action
 
-**แก้ทีละรายการ และแก้ทับกันไม่ได้** (เจ้าของโปรเจกต์กำหนด 2026-11-26)
-- หน่วยของการแก้คือหนึ่งรายการ: คนหนึ่งคน กลุ่มหนึ่งกลุ่ม หรือตัวละครหนึ่งตัว แต่ละรายการมีปุ่มบันทึกของตัวเอง ส่วนการเพิ่ม ลบ ย้ายลำดับ และรูป มีผลทันที
-- ทุกรายการมีเลขรุ่น `rev` ที่เพิ่มทุกครั้งที่ถูกแก้ หน้าจัดการส่งเลขรุ่นที่ตัวเองเห็นกลับไปตอนบันทึก ถ้าไม่ตรงกับของจริง (มีคนอื่นแก้หรือลบไปก่อน) เซิร์ฟเวอร์ตอบ `409 conflict` พร้อมข้อมูลล่าสุด และไม่บันทึกอะไร ผู้ดูแลต้องกด "ใช้ค่าล่าสุด" ก่อนจึงแก้รายการนั้นต่อได้
-- ผู้ดูแลหลายคนแก้**คนละรายการ**พร้อมกันได้ ไม่กระทบกัน เพราะแต่ละคำขอแก้เฉพาะรายการของตัวเอง
-- ที่เก็บทำ "อ่าน แก้ เขียน" เป็นขั้นตอนเดียวที่ไม่มีใครแทรกได้ (`UpdateCredits`: transaction กับ `select ... for update` ใน Postgres) คำขอที่มาพร้อมกันจึงถูกทำทีละคำขอ ทดสอบด้วยผู้แก้ 20 คนบันทึกรายการเดียวกันพร้อมกัน: สำเร็จคนเดียว
-- การจัดลำดับส่งรายการรหัสทั้งชุด ถ้ามีคนเพิ่มหรือลบรายการไปแล้วจะถูกปฏิเสธเช่นกัน
-- คนที่ยังเป็นเจ้าของหรือผู้วาดของตัวละครลบไม่ได้ (`409 in_use`) การลบคนเอาคนนั้นออกจากทุกกลุ่มทีมให้ด้วย
+**Edit one item at a time, and no overwriting each other** (set by the project owner 2026-11-26)
+- The unit of editing is one item: one person, one group or one character. Each item has its own save button. Adding, deleting, reordering and pictures take effect immediately
+- Every item has a version number `rev` that increments on every edit. The admin page sends back the version it saw when saving. If it does not match the actual one (someone else edited or deleted it first), the server responds `409 conflict` with the latest data and saves nothing. The admin must click "ใช้ค่าล่าสุด" ("Use latest") before continuing to edit that item
+- Multiple admins can edit **different items** at the same time without affecting each other, because each request edits only its own item
+- The store performs "read, modify, write" as a single step no one can interleave (`UpdateCredits`: a transaction with `select ... for update` in Postgres), so concurrent requests are processed one at a time. Tested with 20 editors saving the same item at the same time: exactly one succeeds
+- Reordering sends the full list of ids; if someone has added or deleted items in the meantime it is rejected as well
+- A person who is still the owner or artist of a character cannot be deleted (`409 in_use`). Deleting a person also removes them from all team groups
 
-**รูปที่เลิกใช้ถูกลบ** (เจ้าของโปรเจกต์กำหนด 2026-11-26)
-- รูปเปลี่ยนได้ทางเดียวคืออัปโหลดให้ตัวละครตัวนั้นโดยตรง ซึ่งมีผลทันที จึงไม่มีรูปที่อัปโหลดแล้วไม่มีใครใช้
-- เมื่อเปลี่ยนรูป เอารูปออก หรือลบตัวละคร รูปเดิมถูกลบจาก `content_images` ใน transaction เดียวกับการแก้ข้อมูล ถ้าการแก้ถูกปฏิเสธ รูปเดิมยังอยู่ และรูปใหม่ที่เพิ่งส่งมาถูกลบทิ้ง
-- ระหว่างที่ฟอร์มของตัวละครยังไม่ได้บันทึก ปุ่มรูปของตัวนั้นถูกปิด เพราะการเปลี่ยนรูปทำให้รายการได้รุ่นใหม่
+**Pictures no longer in use are deleted** (set by the project owner 2026-11-26)
+- The only way to change a picture is to upload it directly for that character, which takes effect immediately, so there are no uploaded pictures that nothing uses
+- When a picture is replaced or removed, or a character is deleted, the old picture is deleted from `content_images` in the same transaction as the data edit. If the edit is rejected, the old picture stays and the newly sent picture is deleted
+- While a character's form has unsaved changes, that character's picture button is disabled, because changing the picture gives the item a new version
 
 **API**
-| Method | Path | ใครเรียกได้ | ทำอะไร |
+| Method | Path | Who can call | What it does |
 |---|---|---|---|
-| `GET` | `/api/credits` | ทุกคน | ข้อมูลหน้าเครดิต (`{"credits": null}` ถ้ายังไม่เคยตั้งต้น) |
-| `GET` | `/api/content-images/{id}` | ทุกคน | รูปตัวละคร |
-| `GET` | `/api/admin/me` | ผู้ที่มี token | `{"admin": true/false}` |
-| `PUT` | `/api/admin/credits` | ผู้ดูแล | ตั้งต้นข้อมูลทั้งชุด ทำได้ครั้งเดียวตอนยังไม่มีข้อมูล (`409 exists` ถ้ามีแล้ว) |
-| `POST` | `/api/admin/credits/ops` | ผู้ดูแล | แก้หนึ่งรายการ: `{"op":"create"|"save"|"delete"|"order","kind":"people"|"team"|"ocs",...}` |
-| `PUT` | `/api/admin/credits/ocs/{id}/image?rev=N` | ผู้ดูแล | อัปโหลดรูปและตั้งเป็นรูปของตัวละคร |
-| `DELETE` | `/api/admin/credits/ocs/{id}/image?rev=N` | ผู้ดูแล | เอารูปออกและลบรูป |
+| `GET` | `/api/credits` | Everyone | Credits page data (`{"credits": null}` if never initialized) |
+| `GET` | `/api/content-images/{id}` | Everyone | Character picture |
+| `GET` | `/api/admin/me` | Anyone with a token | `{"admin": true/false}` |
+| `PUT` | `/api/admin/credits` | Admin | Initializes the full data set; can be done only once while there is no data (`409 exists` if it already exists) |
+| `POST` | `/api/admin/credits/ops` | Admin | Edits one item: `{"op":"create"|"save"|"delete"|"order","kind":"people"|"team"|"ocs",...}` |
+| `PUT` | `/api/admin/credits/ocs/{id}/image?rev=N` | Admin | Uploads a picture and sets it as the character's picture |
+| `DELETE` | `/api/admin/credits/ocs/{id}/image?rev=N` | Admin | Removes the picture and deletes it |
 
-คำขอแก้ไขทุกตัวตอบ `{"credits": ...}` (ข้อมูลทั้งชุดหลังแก้) ถ้าข้อมูลผิดตอบ `400 bad_credits` พร้อมชื่อช่อง
+Every edit request responds with `{"credits": ...}` (the full data set after the edit). Invalid data responds `400 bad_credits` with the field name
 
-**ที่เก็บ:** ตาราง `site_content` (JSON ทั้งชุด, key `credits`) และ `content_images` (migration `0006`) ถ้าไม่มีฐานข้อมูลจะเก็บในหน่วยความจำและหายเมื่อรีสตาร์ต
+**Storage:** tables `site_content` (the full JSON set, key `credits`) and `content_images` (migration `0006`). Without a database, data is kept in memory and lost on restart
 
-**ข้อจำกัดที่รู้:** หน้าจัดการไม่อัปเดตเองเมื่อคนอื่นแก้ ต้องกด "โหลดข้อมูลล่าสุด" หรือรู้ตอนบันทึกแล้วถูกปฏิเสธ และไม่มีประวัติการแก้ให้ย้อนกลับ (เก็บแค่ว่าใครแก้ล่าสุด)
+**Known limitations:** the admin page does not update by itself when someone else edits; you must click "โหลดข้อมูลล่าสุด" ("Load latest data") or find out when a save is rejected. There is no edit history to roll back (only who edited last is stored)
 
-### หน้าดูสมาชิก (`/backstage/members`)
-เจ้าของโปรเจกต์กำหนด (2026-11-27): ต้องมีหน้าดูผู้ที่สมัครเข้ามาใช้งาน ว่ากำลังเล่นอยู่ไหม เล่นอะไรไปกี่ครั้ง แพ้ชนะเสมอ ใช้เวลาเท่าไหร่ และเล่นกับใคร
+### Members page (`/backstage/members`)
+Set by the project owner (2026-11-27): there must be a page showing who has signed up, whether they are playing right now, what they have played and how many times, wins/losses/draws, how much time they spent, and who they played against.
 
-- **ใครเข้าได้:** ผู้ดูแล (admin) เท่านั้น เข้าจากปุ่ม "ดูสมาชิก" ในหน้าจัดการข้อมูล หน้านี้อ่านอย่างเดียว
-- **API:** `GET /api/admin/users` (ทุกบัญชีพร้อมสถิติรวมและสถานะตอนนี้) และ `GET /api/admin/users/{id}` (สถิติแยกตามเกม คู่แข่ง และ 100 เกมล่าสุด)
-  - เซิร์ฟเวอร์ตรวจสิทธิ์ admin ทุกคำขอ คำตอบมีอีเมลของสมาชิก จึงเป็น `no-store` และไม่มี route นี้เลยถ้าไม่มีฐานข้อมูล
-  - user ID ของผู้เล่นรับเชิญไม่ถูกส่งออกไป
-- **ข้อมูลมาจากไหน:**
-  - รายชื่อบัญชี อีเมล วันที่สมัคร และเวลาเข้าสู่ระบบล่าสุด อ่านจาก `auth.users` ของ Supabase (อ่านอย่างเดียว เซิร์ฟเวอร์ไม่เคยเขียนตารางนี้)
-  - ชื่อและรูปจากตาราง `profiles`
-  - สถิติทั้งหมดคำนวณจากตาราง `games` ซึ่งมีหนึ่งแถวต่อเกมที่จบ (บันทึกมาตั้งแต่เฟส 5) จึงไม่ต้องมีตารางใหม่และมีข้อมูลย้อนหลังทันที
-  - "กำลังเล่นอยู่ไหม" มาจาก `Hub.Activity()`: แต่ละห้องเก็บภาพล่าสุดของผู้เล่นไว้ทุกครั้งที่สถานะเปลี่ยน คำขอจึงไม่ต้องรอ goroutine ของห้อง
-- **สิ่งที่นับ:**
-  - เกมที่จบแล้วเท่านั้น (รวมยอมแพ้ หมดเวลา และหลุดจากเกม) เกมที่ยังเล่นอยู่แสดงเป็นสถานะ ไม่อยู่ในตัวเลข
-  - เวลาเล่น = ผลรวมของเวลาตั้งแต่เกมเริ่มจนจบ ไม่ใช่เวลาที่เปิดเว็บ
-  - ผู้เล่นรับเชิญไม่มีบัญชี จึงไม่อยู่ในรายการ เมื่อเป็นคู่แข่งจะรวมกันเป็นแถวเดียวชื่อ "ผู้เล่นรับเชิญ"
-- **หน้าเว็บ:** ตัวเลขสรุป ช่องค้นหา (ชื่อหรืออีเมล) ตัวกรองกลุ่ม การเรียง และรายการที่กดกางเพื่อดูรายละเอียด
-  - โหลดใหม่เองทุก 20 วินาทีขณะเปิดหน้าอยู่ ถ้าโหลดซ้ำไม่สำเร็จจะเก็บรายการเดิมไว้และบอกว่าข้อมูลอาจไม่ใช่ปัจจุบัน
-  - คนที่กำลังเล่นมีลิงก์เปิดดูห้อง (เข้าเป็นผู้ชม)
-  - จอแคบกว่า 900px แถวกลายเป็นการ์ด ตัวเลขมีคำกำกับของตัวเอง
-- **ข้อจำกัด:** รายการคืนสูงสุด 5,000 บัญชีในครั้งเดียว (หน้าเว็บค้นและเรียงเอง) ถ้าสมาชิกเกินนี้ต้องเพิ่มการแบ่งหน้า
-- **ทดสอบ:** `store` ทดสอบกับฐานข้อมูลจริงใน schema ชั่วคราว ด้วยตารางบัญชีจำลอง และมีอีกหนึ่ง test ที่ตรวจว่าบัญชีของเซิร์ฟเวอร์อ่าน `auth.users` ได้ (ไม่พิมพ์ข้อมูลของใครออกมา)
+- **Who can access:** admins only, via the "ดูสมาชิก" ("View members") button on the admin page. This page is read-only
+- **API:** `GET /api/admin/users` (all accounts with overall stats and current status) and `GET /api/admin/users/{id}` (per-game stats, opponents and the 100 most recent games)
+  - The server checks admin permission on every request. Responses contain members' emails, so they are `no-store`, and these routes do not exist at all without a database
+  - Guest players' user IDs are not sent out
+- **Where the data comes from:**
+  - Account list, emails, sign-up date and last login time are read from Supabase's `auth.users` (read-only; the server never writes this table)
+  - Names and pictures from the `profiles` table
+  - All stats are computed from the `games` table, which has one row per finished game (recorded since phase 5), so no new table is needed and historical data is available immediately
+  - "Are they playing right now" comes from `Hub.Activity()`: each room stores the latest snapshot of its players whenever status changes, so requests do not have to wait for the room's goroutine
+- **What is counted:**
+  - Finished games only (including resignations, timeouts and abandons). Games still in progress are shown as status, not in the numbers
+  - Play time = the sum of time from game start to end, not time spent with the site open
+  - Guest players have no account, so they are not in the list. As opponents they are combined into a single row named "ผู้เล่นรับเชิญ" ("Guest player")
+- **Web page:** summary numbers, a search box (name or email), a group filter, sorting, and a list that expands for details
+  - Reloads itself every 20 seconds while the page is open. If a reload fails, the previous list is kept with a note that the data may not be current
+  - People currently playing have a link to open the room (joining as a spectator)
+  - On screens narrower than 900px rows become cards, with each number labeled
+- **Limitation:** the list returns at most 5,000 accounts at once (the web page searches and sorts itself). If there are more members, pagination must be added
+- **Tests:** `store` is tested against a real database in a temporary schema with a mock accounts table, plus one more test that checks the server's account can read `auth.users` (without printing anyone's data)
 
-### รหัสห้อง: ตัวอักษรผสมตัวเลข 6 ตัว
-เดิม (2026-11-26) เป็นตัวเลข 6 หลัก แล้วเจ้าของโปรเจกต์กังวลว่าคนจะสุ่มรหัสเข้าห้องได้ จึงให้เปลี่ยนเป็นตัวอักษรผสมตัวเลข (2026-11-27)
+### Room codes: 6 mixed letters and digits
+Originally (2026-11-26) these were 6 digits, then the project owner worried people could guess codes to get into rooms, so they had it changed to mixed letters and digits (2026-11-27)
 
-- **รูปแบบ:** 6 ตัวจาก `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (ตัด 0 O 1 I L ที่สับสนกันง่าย) ต้องมีทั้งตัวอักษรและตัวเลขอย่างน้อยอย่างละตัว แสดงเป็นสองกลุ่ม เช่น `K7Q 2XM` สุ่มด้วย `crypto/rand` (`newRoomID` ใน `internal/hub/hub.go`)
-- **จำนวนแบบ:** 31^6 − 23^6 − 8^6 ≈ 739 ล้าน (เดิม 900,000 จึงเดายากขึ้นราว 800 เท่า) ร่วมกับการจำกัดจำนวนครั้งที่ IP หนึ่งลองเข้าห้อง (`Config.JoinRate`)
-- **การพิมพ์:** ช่องกรอกในหน้าแรกเปิดแป้นพิมพ์ตัวอักษร พิมพ์ตัวเล็กได้ (แปลงเป็นตัวใหญ่) วางรหัสที่มีช่องว่างหรือขีด หรือวางทั้งลิงก์ได้ ลิงก์ที่เป็นตัวเล็กเปิดห้องเดียวกัน รหัสที่มีตัวที่ไม่ใช้ (เช่น 0) กดเข้าห้องไม่ได้
-- **รหัสแบบเดิม:** เซิร์ฟเวอร์ หน้าเว็บ และฐานข้อมูล (migration 0008) ยังรับตัวเลข 6 หลักแบบเดิม เพื่อให้ห้องที่เปิดค้างก่อนเปลี่ยนกู้คืนและเข้าได้จนปิดไปเอง ห้องใหม่ได้รหัสแบบผสมเสมอ
-- **สิ่งที่ยังเป็นอยู่:** คนที่เดาเข้ามาได้เป็นได้แค่ผู้ชม เว้นแต่ห้องยังรอคู่แข่งอยู่ในห้องรอ รหัสนำกลับมาใช้ใหม่ได้หลังห้องปิด
+- **Format:** 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (dropping the easily confused 0 O 1 I L), with at least one letter and at least one digit. Shown as two groups, e.g. `K7Q 2XM`. Randomized with `crypto/rand` (`newRoomID` in `internal/hub/hub.go`)
+- **Number of combinations:** 31^6 − 23^6 − 8^6 ≈ 739 million (previously 900,000, so about 800 times harder to guess), combined with a limit on how many times one IP can try to join rooms (`Config.JoinRate`)
+- **Typing:** the input on the home page opens a letter keyboard. Lowercase can be typed (converted to uppercase). Codes with spaces or dashes, or a whole link, can be pasted. Lowercase links open the same room. Codes containing unused characters (e.g. 0) cannot be used to join
+- **Old-style codes:** the server, web page and database (migration 0008) still accept the old 6-digit codes, so rooms left open before the change can be restored and joined until they close on their own. New rooms always get mixed codes
+- **What still holds:** someone who guesses their way in can only be a spectator, unless the room is still waiting for an opponent in the waiting room. Codes can be reused after a room closes
 
-### เอฟเฟกต์สามระดับ
-เจ้าของโปรเจกต์กำหนด (2026-11-26): เอฟเฟกต์ต้องอลังการขึ้นตามลำดับ กินหมาก < Check < Checkmate (`FX_LEVEL` ใน `lib/fx.ts`) ต้องเกิดที่ตัวของฝ่ายตรงข้าม และรอบแรกยัง "ไม่อลังการ" จึงขยายทุกระดับ
+### Three effect levels
+Set by the project owner (2026-11-26): effects must get more spectacular in order, capture < Check < Checkmate (`FX_LEVEL` in `lib/fx.ts`), must happen on the opponent's piece, and the first round was still "not spectacular", so every level was scaled up
 
-| ระดับ | เหตุการณ์ | เกิดที่ | สิ่งที่เล่น | เวลา |
+| Level | Event | Where | What plays | Duration |
 |---|---|---|---|---|
-| 1 | กินหมาก | ตัวที่ถูกกินทุกตัว | วงแรงกระแทก ชิ้นส่วนสองระลอก แสงวาบเบา กระดานสั่นเบา | 1.9 วินาที |
-| 2 | Check | คิงที่ถูกรุก | วงแรงกระแทก สามระลอก แสงวาบ กระดานสั่น ป้าย "Check!" | 2.6 วินาที |
-| 3 | Checkmate (และชนะบนกระดานในเกมอื่น) | คิงของผู้แพ้ (เกมที่ไม่มีคิง: ตัวสุดท้ายที่ถูกกิน) | สี่ระลอก พลุแปดลูกไล่กัน แสงหมุน แสงวาบ กระดานสั่นแรง ป้ายใหญ่เรืองแสง | 5 วินาที |
+| 1 | Capture | Every captured piece | Shockwave ring, two waves of debris, soft flash, light board shake | 1.9 seconds |
+| 2 | Check | The king in check | Shockwave ring, three waves, flash, board shake, "Check!" tag | 2.6 seconds |
+| 3 | Checkmate (and winning on the board in other games) | The loser's king (games without a king: the last piece captured) | Four waves, eight chasing fireworks, rotating light, flash, strong board shake, large glowing tag | 5 seconds |
 
-- **ตำแหน่ง:** `capturedSquares` เทียบกระดานก่อนและหลังตาเดิน หาหมากของฝ่ายที่ไม่ได้เดินซึ่งหายไป จึงถูกต้องกับการกินข้าม (หมากฮอส) กินผ่าน และการหนีบหลายตัว (หมากหนีบ) ไม่ใช่ช่องที่หมากไปลง
-- ชนิดของเอฟเฟกต์ (ดาว หัวใจ คอนเฟตตี ฟอง คลื่น) ยังเลือกได้ต่อเหตุการณ์ ระดับกำหนดปริมาณและของประกอบ
-- ป้ายข้อความย่อตามความกว้างกระดาน (หน่วย `cqw`) ผู้ที่ตั้งค่าลดการเคลื่อนไหวเห็นแค่ป้ายข้อความ
-- ป้ายแจ้งระหว่างเกม (ต้องกิน กำลังนับ ผู้เล่นหลุด) ลอยทับขอบบนของกระดาน และแถบห้องสูงหนึ่งแถวเสมอ เพื่อไม่ให้หน้ายาวเกินจอเมื่อข้อความเปลี่ยน
+- **Position:** `capturedSquares` compares the board before and after the move to find pieces of the side that did not move that have disappeared, so it is correct for jump captures (checkers), en passant, and multi-piece custodian captures (Mak Neeb), rather than using the square the piece landed on
+- The effect type (stars, hearts, confetti, bubbles, waves) can still be chosen per event; the level sets the amount and extras
+- Text tags scale with the board width (`cqw` units). Users who set reduced motion see only the text tag
+- In-game notice tags (must capture, counting, player disconnected) float over the top edge of the board, and the room bar is always one row tall, so the page does not grow taller than the screen when the text changes
 
-### รูปแบบตัวหมากรุก (เลือกเป็นรายตัว)
-เจ้าของโปรเจกต์กำหนด (2026-11-26): ตัวหมากรุกเลือกรูปแบบได้เป็นรายตัว และจะมีรูปแบบใหม่เพิ่มเข้ามาภายหลัง
+### Chess piece styles (chosen per piece)
+Set by the project owner (2026-11-26): chess piece styles can be chosen per piece, and new styles will be added later
 
-- **แยกจากชุดสี:** "ชุดหมากรุก" (`lib/pieceSets.tsx`) กำหนดสีกระดานและสีตัวหมาก ส่วน "รูปแบบ" (`lib/pieceStyles.tsx`) กำหนดรูปทรงของแต่ละตัว คิง ควีน เรือ บิชอป ม้า เบี้ย เลือกแยกกันได้
-- **เพิ่มรูปแบบใหม่:** เพิ่มหนึ่งรายการใน `PIECE_STYLES` เท่านั้น มีสองวิธี คือวาดด้วย SVG ในโค้ด (`draw`, เปลี่ยนสีตามชุดสี) หรือชี้ไปที่โฟลเดอร์ไฟล์รูป (`images: '/pieces/<id>'` ไฟล์ชื่อ `wK.svg`, `bQ.svg`, ...) รูปแบบที่มีไม่ครบทุกตัวระบุ `kinds` ได้ หน้าโปรไฟล์และกระดานอ่านจากรายการนี้เอง
-- **รูปแบบที่มีตอนนี้:** `glyph` (สัญลักษณ์จากฟอนต์ แบบเดิม เป็นค่าเริ่มต้น) กับตัวอย่างสองแบบ `shape` (เรขาคณิต) และ `letter` (ตัวอักษร) ที่ใส่ไว้ให้เห็นการทำงาน รอรูปแบบจริงจากเจ้าของโปรเจกต์
-- **ขอบเขต:** ใช้กับหมากรุกสากลและหมากรุกไทย (เม็ดใช้แบบของควีน โคนใช้แบบของบิชอป เบี้ยหงายใช้แบบของเบี้ย) หมากฮอสและหมากหนีบเป็นเหรียญ ไม่มีรูปแบบให้เลือก
-- **การเก็บ:** เก็บใน `localStorage` ของแต่ละเครื่อง (`checkmate.pieceStyles`) ไม่ส่งไปเซิร์ฟเวอร์ คู่แข่งเห็นแบบของตัวเอง ค่าที่ชี้ไปยังรูปแบบที่ถูกเอาออกแล้วจะกลับเป็นค่าเริ่มต้นเฉพาะตัวนั้น
+- **Separate from color sets:** the "chess set" (`lib/pieceSets.tsx`) sets the board and piece colors, while the "style" (`lib/pieceStyles.tsx`) sets the shape of each piece. King, queen, rook, bishop, knight and pawn can be chosen separately
+- **Adding a new style:** add one entry to `PIECE_STYLES` only. There are two ways: draw with SVG in code (`draw`, recolors with the color set) or point to a folder of image files (`images: '/pieces/<id>'`, files named `wK.svg`, `bQ.svg`, ...). A style that does not cover every piece can specify `kinds`. The profile page and the board read from this list directly
+- **Styles available now:** `glyph` (symbols from the font, the original look, the default) and two examples, `shape` (geometric) and `letter` (letters), included to show how it works while waiting for real styles from the project owner
+- **Scope:** applies to international chess and Makruk (Met uses the queen's style, Khon uses the bishop's, a promoted Bia uses the pawn's). Checkers and Mak Neeb pieces are discs with no styles to choose
+- **Storage:** stored in each device's `localStorage` (`checkmate.pieceStyles`), not sent to the server. The opponent sees their own styles. A value pointing to a style that has been removed falls back to the default for that piece only
 
-### หน้าจัดการรูปแบบหมาก (`/piece-studio`)
-เจ้าของโปรเจกต์กำหนด (2026-11-26): รูปแบบตัวหมากนอกเหนือจากค่าเริ่มต้นต้องมีหน้าจัดการ และให้ใช้สิทธิ์เดียวกับ `ADMIN_EMAILS` (เดิมเคยแยกเป็น `PIECE_EDITOR_EMAILS` แล้วเจ้าของโปรเจกต์ให้รวม)
+### Piece style admin page (`/piece-studio`)
+Set by the project owner (2026-11-26): piece styles beyond the defaults need an admin page, using the same permission as `ADMIN_EMAILS` (it was once a separate `PIECE_EDITOR_EMAILS`, then the project owner had them merged)
 
-- **สิทธิ์:** ผู้ดูแลใน `ADMIN_EMAILS` เข้าได้ทั้ง `/backstage` และ `/piece-studio` ไม่มีค่าตั้งแยก หน้าแรกและหน้าจัดการข้อมูลมีลิงก์ไปหน้านี้สำหรับผู้ดูแล
-- **ข้อมูล:** เก็บใน `site_content` key `piece_styles` (ไม่ต้องมี migration ใหม่) รูปเก็บใน `content_images` รูปแบบหนึ่งมีชื่อและรูปได้ 12 รูป (หมาก 6 ชนิด × 2 สี) สูงสุด 24 รูปแบบ แก้ทีละรายการด้วยเลขรุ่น (`rev`) เหมือนหน้าเครดิต รูปที่ถูกเปลี่ยน เอาออก หรืออยู่ในรูปแบบที่ถูกลบ ถูกลบจากที่เก็บใน transaction เดียวกัน
-- **API:** `GET /api/piece-styles` (ทุกคน), `POST /api/pieces/styles`, `PUT`/`DELETE /api/pieces/styles/{id}?rev=N`, `PUT`/`DELETE /api/pieces/styles/{id}/images/{wK..bP}?rev=N` รับเฉพาะ PNG/JPEG (เซิร์ฟเวอร์เข้ารหัสใหม่ ไม่รับ SVG) หน้าเว็บย่อรูปเหลือด้านละไม่เกิน 320px ก่อนส่ง
-- **ฝั่งผู้เล่น:** รูปแบบจากเซิร์ฟเวอร์ต่อท้ายรูปแบบของระบบในหน้าโปรไฟล์ หมากชนิดหนึ่งขึ้นให้เลือกเมื่อมีรูปครบสองสี รูปแบบของระบบ (`glyph`, `shape`, `letter`) อยู่ในโค้ดและแก้จากหน้านี้ไม่ได้ ถ้ารูปแบบที่ผู้เล่นเลือกไว้ถูกลบ ตัวนั้นกลับไปวาดแบบเริ่มต้น รูปแบบชนิดรูปภาพไม่เปลี่ยนสีตามชุดสี
+- **Permission:** admins in `ADMIN_EMAILS` can access both `/backstage` and `/piece-studio`; there is no separate setting. The home page and the admin page link to this page for admins
+- **Data:** stored in `site_content` key `piece_styles` (no new migration needed); images are stored in `content_images`. A style has a name and up to 12 images (6 piece types × 2 colors), up to 24 styles. Edited one item at a time with a version number (`rev`), like the credits page. Images that are replaced, removed, or belong to a deleted style are deleted from storage in the same transaction
+- **API:** `GET /api/piece-styles` (everyone), `POST /api/pieces/styles`, `PUT`/`DELETE /api/pieces/styles/{id}?rev=N`, `PUT`/`DELETE /api/pieces/styles/{id}/images/{wK..bP}?rev=N`. Only PNG/JPEG accepted (the server re-encodes; SVG not accepted). The web page scales images to at most 320px per side before sending
+- **Player side:** styles from the server are appended after the system styles on the profile page. A piece type becomes selectable when it has images in both colors. System styles (`glyph`, `shape`, `letter`) live in code and cannot be edited from this page. If a style a player chose is deleted, that piece goes back to the default drawing. Image-based styles do not recolor with the color set
 
-### ห้องรอก่อนเกม (lobby) และกระดานเต็มพื้นที่
-เจ้าของโปรเจกต์กำหนด (2026-11-26): หลังเลือกเกมให้เข้าห้องรอก่อน รอคนและแชทได้ ทุกคนกดพร้อมแล้วจึงนับถอยหลังเริ่มเกม และหน้ากระดานให้ใหญ่เต็มที่
+### Pre-game waiting room (lobby) and full-size board
+Set by the project owner (2026-11-26): after choosing a game, enter a waiting room first, where people can wait and chat. Once everyone presses ready, count down to start the game, and the board page should be as large as possible
 
-- **ลำดับ:** สร้างห้อง → ห้องรอ (`status: waiting` พร้อม `lobby` ใน `state`) → ผู้เล่นสองคนกด "พร้อม" → นับถอยหลัง 3 วินาที → เกมเริ่ม (สุ่มสี แล้วโยนเหรียญตามเดิม)
-- **ที่นั่ง:** สองคนแรกที่เข้าห้องได้ที่นั่ง คนถัดไปเป็นผู้ชม ที่นั่งผูกกับผู้ใช้ ไม่ใช่ connection (โหลดหน้าใหม่ได้ที่นั่งเดิม) ถ้าเจ้าของที่นั่งหลุดอยู่ตอนที่มีคนใหม่เข้ามา ที่นั่งนั้นถูกยกให้คนใหม่
-- **พร้อม:** ข้อความ `{"type":"ready","ready":true|false}` มีผลเฉพาะผู้ที่นั่งอยู่ การออกจากห้องถือว่าไม่พร้อม เมื่อมีคนไม่พร้อมระหว่างนับถอยหลัง การนับหยุดทันที การกดพร้อมไม่ถูกเก็บข้ามการรีสตาร์ตของเซิร์ฟเวอร์
-- **เชิญออก:** เจ้าของห้อง (ผู้สร้างห้องถ้านั่งอยู่ ไม่งั้นคือคนที่นั่งก่อน) ส่ง `{"type":"kick"}` เพื่อให้ผู้เล่นอีกคนออกจากที่นั่ง ใช้ได้เฉพาะในห้องรอ
-  - ข้อความไม่มี field ระบุตัวคน: เซิร์ฟเวอร์เป็นผู้ตรวจว่าผู้ส่งเป็นเจ้าของห้อง และเป็นผู้ระบุว่าใครออก
-  - คนที่ถูกเชิญออกยังอยู่ในห้องเป็นผู้ชมได้ แต่กลับมานั่งในห้องนี้ไม่ได้ ที่นั่งจึงว่างให้คนถัดไป
-  - `lobby.seats[].host` บอกที่นั่งของเจ้าของห้อง `lobby.canKick` บอกว่าผู้รับเชิญออกได้ `lobby.removed` บอกว่าผู้รับถูกเชิญออกแล้ว
-  - รายชื่อคนที่ถูกเชิญออกเก็บในหน่วยความจำเท่านั้น ถ้าเซิร์ฟเวอร์เริ่มใหม่ระหว่างรอ คนนั้นกลับมานั่งได้
-  - ระหว่างนับถอยหลัง หน้าเว็บซ่อนปุ่มเชิญออก (เซิร์ฟเวอร์ยังรับคำสั่งจนกว่าเกมจะเริ่ม)
-- **นับถอยหลัง:** เซิร์ฟเวอร์เป็นผู้นับและเริ่มเกมเอง `lobby.countdown` คือ ms ที่เหลือ หน้าเว็บนับต่อเพื่อแสดงผลเท่านั้น ตั้งเวลาได้ด้วย `LOBBY_COUNTDOWN` (ค่าเริ่มต้น `3s`, `0s` = เริ่มทันที)
-- **แชท:** ใช้ได้ตั้งแต่ห้องรอ ที่นั่งและผู้เล่นมี `sender` (เลขประจำตัวในแชท) หน้าเว็บจึงใส่ชื่อให้ข้อความได้ทั้งก่อนและระหว่างเกม
-- **ในโค้ด:** `Config.Lobby` เปิดห้องรอ (ตัวจริงเปิดเสมอใน `cmd/server/main.go`) ถ้าปิด เกมเริ่มทันทีที่คนที่สองเข้าห้อง ซึ่ง test เดิมจำนวนมากยังใช้
-- **หน้ากระดาน:** คอลัมน์เดียว เรียงจากบนลงล่าง (เจ้าของโปรเจกต์กำหนด 2026-11-26: กล่องเชิญยุบไว้บนสุด แชทอยู่ล่างสุด ให้พื้นที่กับกระดาน) (1) แถบห้องหนึ่งแถว: ป้ายรหัสห้องที่กดเปิดตัวเลือก (คัดลอกลิงก์ กฎ เสียงหมาก) แบบลอยทับ ไม่ดันกระดาน ตามด้วยสถานะเกมและปุ่มยอมแพ้ (2) กระดานกับแถบผู้เล่นสองฝั่ง กว้างที่สุดเท่าที่แถบห้องถึงแถบผู้เล่นล่างยังอยู่ในจอเดียว (ประมาณ 600px ที่ 1440×900 และ 800px ที่หน้าต่าง 900×1100 จากเดิม 480px) (3) แชท
+- **Sequence:** create room → waiting room (`status: waiting` with `lobby` in `state`) → both players press "พร้อม" ("Ready") → 3-second countdown → game starts (colors randomized, then the coin toss as before)
+- **Seats:** the first two people to join get seats; later people are spectators. Seats are tied to the user, not the connection (reloading the page keeps the same seat). If a seat's owner is disconnected when a new person joins, that seat is given to the new person
+- **Ready:** the message `{"type":"ready","ready":true|false}` only has effect for seated players. Leaving the room counts as not ready. If someone becomes not ready during the countdown, the countdown stops immediately. Ready status is not kept across server restarts
+- **Kick:** the room host (the room creator if seated, otherwise whoever sat first) sends `{"type":"kick"}` to remove the other player from their seat. Only available in the waiting room
+  - The message has no field identifying a person: the server checks that the sender is the host and decides who is removed
+  - A kicked person can stay in the room as a spectator but cannot sit in this room again, so the seat is free for the next person
+  - `lobby.seats[].host` marks the host's seat, `lobby.canKick` says the recipient can kick, `lobby.removed` says the recipient has been kicked
+  - The list of kicked people is kept in memory only. If the server restarts while waiting, that person can sit again
+  - During the countdown the web page hides the kick button (the server still accepts the command until the game starts)
+- **Countdown:** the server counts and starts the game itself. `lobby.countdown` is the ms remaining; the web page keeps counting for display only. Configurable with `LOBBY_COUNTDOWN` (default `3s`, `0s` = start immediately)
+- **Chat:** available from the waiting room on. Seats and players have a `sender` (per-chat id number), so the web page can put names on messages both before and during the game
+- **In code:** `Config.Lobby` enables the waiting room (always on in the real server in `cmd/server/main.go`). If off, the game starts as soon as the second person joins, which many older tests still use
+- **Board page:** single column, top to bottom (set by the project owner 2026-11-26: invite box collapsed at the top, chat at the bottom, giving space to the board) (1) a one-row room bar: a room code tag that opens options (copy link, rules, piece sounds) as an overlay that does not push the board, followed by the game status and resign button (2) the board with the two players' bars, as wide as possible while the room bar through the bottom player bar still fit on one screen (about 600px at 1440×900 and 800px in a 900×1100 window, up from 480px) (3) chat
 
-### หน้าเล่นเกมพอดีจอ
-เจ้าของโปรเจกต์กำหนด (2026-11-26): กระดานต้องพอดีหน้าตอนเล่น จัด layout ให้เหลือน้อยที่สุด ให้พื้นที่กับกระดาน
+### Game page fits the screen
+Set by the project owner (2026-11-26): the board must fit the page while playing; keep the layout minimal and give space to the board
 
-- ระหว่างเล่น แถบบนของเว็บ (ปุ่มย้อนกลับ โลโก้ บัญชี) ถูกซ่อน และขอบหน้าเหลือ 10px ทางออกจากห้องอยู่ในป้ายรหัสห้อง ("ออกไปหน้าแรก") ห้องรอและหน้าอื่นยังมีแถบบนตามเดิม
-- เหลือสามอย่างนอกกระดาน: แถบห้องหนึ่งแถว (44px) และแถบผู้เล่นแบบบางสองแถว (52px) รวมกับระยะห่างเป็น `--game-chrome: 186px`
-- กระดานกว้าง `min(100%, 100dvh - 186px)` จึงเห็นทุกอย่างในจอเดียวโดยไม่ต้องเลื่อน: 714px ที่ 1440×900 (เดิม 598px), 894px ที่ 1920×1080, 582px ที่ 1366×768 บนมือถือกระดานกว้างเต็มจอ
-- จอแคบกว่า 560px แถบห้องซ่อนข้อความ "คุณเล่นฝ่าย…" เพื่อให้อยู่แถวเดียว (ฝั่งที่เล่นดูได้จากแถบผู้เล่น)
+- During play, the site's top bar (back button, logo, account) is hidden and page margins are reduced to 10px. The way out of the room is in the room code tag ("ออกไปหน้าแรก" ("Go to home page")). The waiting room and other pages still have the top bar as before
+- Only three things remain outside the board: the one-row room bar (44px) and two slim player bars (52px), which together with spacing make `--game-chrome: 186px`
+- The board width is `min(100%, 100dvh - 186px)`, so everything is visible on one screen without scrolling: 714px at 1440×900 (previously 598px), 894px at 1920×1080, 582px at 1366×768. On mobile the board is full screen width
+- On screens narrower than 560px the room bar hides the "คุณเล่นฝ่าย…" ("You are playing…") text so it stays on one row (the side being played can be seen from the player bar)
 
-- หน้าเล่นเกมตั้ง `overflow: clip` ที่ `.app` และ `scrollbar-gutter: stable` เพื่อไม่ให้เอฟเฟกต์ กระดานสั่น หรือฟองแชทที่ล้นออกนอกกรอบทำให้หน้ายาวขึ้นชั่วคราว (เดิม scroll bar โผล่แล้วหายทุกครั้งที่มีเอฟเฟกต์ หน้าจอจึงกระตุก)
+- The game page sets `overflow: clip` on `.app` and `scrollbar-gutter: stable` so that effects, board shake, or chat bubbles spilling outside the frame do not temporarily make the page taller (previously a scroll bar appeared and disappeared with every effect, making the screen jitter)
 
-### พอดีจอทุกขนาด (ไม่ต้องเลื่อน)
-เจ้าของโปรเจกต์กำหนด (2026-11-27): หน้าต้องแสดงอยู่ภายในขนาดหน้าจอ ไม่ต้องเลื่อน
+### Fits every screen size (no scrolling)
+Set by the project owner (2026-11-27): pages must display within the screen size, with no scrolling
 
-- **จอที่เตี้ยเกินไปไม่ต้องพอดี (เจ้าของโปรเจกต์กำหนดเพิ่ม 2026-11-27):** จอเตี้ยกว่าราว 620px ในแนวตั้ง และมือถือแนวนอน ยอมให้เลื่อนเล็กน้อยได้
-  - ห้ามซ่อนฟีเจอร์เพื่อให้พอดีจอ ซ่อนได้เฉพาะของประดับและข้อความที่ซ้ำกับสิ่งที่เห็นอยู่แล้ว
-  - หน้าเล่นเกมยังต้องพอดีจอทุกขนาด เพราะการเลื่อนระหว่างลากหมากทำให้เล่นยาก
-- **หน้าที่ต้องพอดีจอ:** หน้าแรก เลือกเกม เข้าสู่ระบบ สมัครสมาชิก ห้องรอ เล่นเกม ข้อตกลง หน้า 404 และกล่องโต้ตอบทั้งหมด
-- **หน้าที่ยังเลื่อนได้ (เป็นเนื้อหาให้อ่านหรือรายการยาว):** กฎ โปรไฟล์ แกลเลอรี เครดิตบนมือถือ และหน้าของผู้ดูแล
-- **หลักการ:** ความสูงของจอเป็นตัวกำหนด (กฎทั้งหมดอยู่ท้าย `index.css` หัวข้อ "พอดีจอ")
-  - จอเตี้ยลง ระยะห่างกับของประดับ (ฉากเวที ตรา เหรียญ คำโปรย) หดหรือหายก่อน ปุ่มและช่องกรอกยังสูงอย่างน้อย 44px
-  - ขนาดที่ยืดหดได้คำนวณจาก `100dvh` เช่น รูปในซุ้มของหน้าเลือกเกม ฉากเวทีของหน้าแรก และรายการแชทของห้องรอ
-  - สิ่งที่เลื่อนในตัวเองได้ (รายการแชท รายการข้อตกลง แถวปุ่มชุดหมากบนมือถือ) เลื่อนข้างใน หน้าทั้งหน้าไม่ยาวขึ้น
-- **ระดับความสูง:** ไม่เกิน 760px ลดระยะรอบหน้าและแถบฟ้า ไม่เกิน 520px (มือถือแนวนอน) จัดวางเป็นสองคอลัมน์
-- **แต่ละหน้า:**
-  - หน้าแรก: ฉากเวทีสูงเท่าที่จอเหลือให้ ถ้าเหลือไม่ถึง 80px ใช้แถบฟ้าบางแทน แนวนอนชื่อเว็บอยู่ซ้าย ปุ่มอยู่ขวา
-  - เลือกเกม: จอกว้างแต่เตี้ยเรียงสี่ใบแถวเดียว แนวนอนเหลือรูปกับชื่อเกม
-  - สมัครสมาชิก: ฟอร์มกว้างตั้งแต่ 720px และจอเตี้ยกว่า 880px ช่องกรอกเรียงสองคอลัมน์ (แต่ละช่องยาวราว 300px ขึ้นไป รหัสผ่านจึงยังเห็นครบ) จอแคบกว่านั้นเรียงคนละบรรทัดตามที่กำหนดไว้เดิม
-  - ห้องรอ: สี่ส่วน (รหัสห้อง ที่นั่ง ชุดหมาก แชท) เป็นลูกของตารางโดยตรง จอกว้างชุดหมากอยู่ใต้แชท รหัสห้องกับปุ่มแชร์อยู่แถวเดียว บนมือถือชุดหมากเป็นแถวปุ่มที่ปัดได้ (ไม่ซ่อนแม้จอเตี้ย)
-  - เล่นเกม: แผงข้างกระดานใช้กับจอกว้าง 900–1099px ที่เป็นแนวนอนชัดเจนด้วย (กระดานที่ 1024×600 กว้าง 576px จากเดิม 414px) และกับมือถือแนวนอนแบบกระชับ (ที่ 844×340 กว้าง 326px และไม่ต้องเลื่อน จากเดิมที่ล้นจอ)
-- **สิ่งที่ต้องระวังเมื่อใช้แผงข้างกระดานบนจอแคบ:** กล่องยืนยัน "ยอมแพ้" เคยอยู่ในแผงข้างกระดาน เมื่อใช้แผงนี้กับมือถือแนวนอน กล่องจะเหลื่อมกับแผง แล้วแถบผู้เล่นทับปุ่มยืนยันจนกดไม่ติด จึงย้ายกล่องไปวางที่ `body` และยกแถบห้องให้อยู่เหนือส่วนอื่นของแผง (บนจอคอมกล่องไม่เหลื่อมกับแผง เวอร์ชันก่อนหน้านี้จึงไม่มีปัญหา ตรวจแล้วที่ 1100–1920px)
-- **ข้อจำกัดที่เหลือ:**
-  - สมัครสมาชิก (สี่ช่องกรอก) ยังต้องเลื่อนบนจอเตี้ยกว่าราว 640px ที่แคบกว่า 720px และบนมือถือแนวนอน
-  - ห้องรอบนจอเตี้ย: 360×600 เกินราว 35–55px, 375×553 (iPhone SE) เกินราว 85–105px, แนวนอน 667×331 เกินราว 60px
-  - เมื่อแป้นพิมพ์ของมือถือเปิด พื้นที่เหลือครึ่งจอ หน้าที่มีช่องกรอกจึงเลื่อนได้เสมอ
-- **วิธีวัด:** เปิดทุกหน้าด้วยเบราว์เซอร์จริงที่ 18 ขนาดจอ (ขนาดพื้นที่แสดงผลหลังหักแถบของเบราว์เซอร์ เช่น 1366×650, 390×664, 844×340) แล้วเทียบ `scrollHeight` กับความสูงจอ
-  - ในโหมดมือถือต้องเทียบความกว้างกับขนาดจอที่ตั้งไว้ ไม่ใช่ `innerWidth` เพราะถ้าเนื้อหากว้างเกินจอ เบราว์เซอร์จะขยายพื้นที่จัดวางตามจนดูเหมือนไม่ล้น
+- **Screens that are too short need not fit (additional requirement from the project owner 2026-11-27):** screens shorter than about 620px in portrait, and phones in landscape, may scroll a little
+  - Do not hide features to make things fit; only decorations and text that duplicates what is already visible may be hidden
+  - The game page must still fit every screen size, because scrolling while dragging pieces makes play difficult
+- **Pages that must fit the screen:** home, game selection, login, sign-up, waiting room, game, terms, 404 page, and all dialogs
+- **Pages that may still scroll (reading content or long lists):** rules, profile, gallery, credits on mobile, and admin pages
+- **Principle:** screen height is what decides (all rules are at the end of `index.css` under the "พอดีจอ" ("fit screen") heading)
+  - As the screen gets shorter, spacing and decorations (stage scene, emblems, coins, taglines) shrink or disappear first. Buttons and inputs stay at least 44px tall
+  - Flexible sizes are computed from `100dvh`, e.g. the image in the arch on the game selection page, the stage scene on the home page, and the waiting-room chat list
+  - Things that can scroll internally (chat list, terms list, row of set buttons on mobile) scroll inside; the page as a whole does not grow
+- **Height tiers:** at most 760px reduces page padding and the sky band; at most 520px (phone landscape) uses a two-column layout
+- **Per page:**
+  - Home: the stage scene is as tall as the remaining screen allows; if less than 80px remains, a thin sky band is used instead. In landscape the site name is on the left and the buttons on the right
+  - Game selection: wide but short screens put the four tiles in one row; in landscape only the image and game name remain
+  - Sign-up: when the form is at least 720px wide and the screen is shorter than 880px, inputs are laid out in two columns (each about 300px or more, so passwords are still fully visible). Narrower screens put them one per line as previously specified
+  - Waiting room: four parts (room code, seats, piece set, chat) are direct children of the grid. On wide screens the piece set is under the chat, and the room code and share button are on one row. On mobile the piece set is a swipeable row of buttons (not hidden even on short screens)
+  - Game: the side panel next to the board is also used on clearly landscape screens 900–1099px wide (the board at 1024×600 is 576px wide, up from 414px) and, in a compact form, on phones in landscape (326px wide at 844×340 with no scrolling, where it used to overflow the screen)
+- **Watch out when using the side panel on narrow screens:** the "ยอมแพ้" ("Resign") confirmation box used to be inside the side panel. When this panel was used on phones in landscape, the box overlapped the panel and the player bar covered the confirm button so it could not be clicked. So the box was moved to `body` and the room bar was raised above the rest of the panel (on desktop screens the box does not overlap the panel, so earlier versions had no problem; verified at 1100–1920px)
+- **Remaining limitations:**
+  - Sign-up (four inputs) still needs scrolling on screens shorter than about 640px that are narrower than 720px, and on phones in landscape
+  - Waiting room on short screens: 360×600 overflows by about 35–55px, 375×553 (iPhone SE) by about 85–105px, landscape 667×331 by about 60px
+  - When the phone keyboard is open, only half the screen remains, so pages with inputs can always scroll
+- **How it is measured:** open every page in a real browser at 18 screen sizes (viewport size after subtracting browser bars, e.g. 1366×650, 390×664, 844×340) and compare `scrollHeight` with the screen height
+  - In mobile mode, compare the width with the configured screen size, not `innerWidth`, because if content is wider than the screen the browser expands the layout area to match, so it looks like nothing overflows
 
-### ครอปรูปก่อนอัปโหลด
-เจ้าของโปรเจกต์ขอ (2026-11-26): อัปโหลดรูปแล้วต้องครอปได้
+### Crop images before upload
+Requested by the project owner (2026-11-26): uploaded images must be croppable
 
-- ทุกจุดที่อัปโหลดรูปเปิดหน้าต่างครอป (`components/CropDialog.tsx`) ก่อนส่ง: รูปโปรไฟล์ (กรอบวงกลม 1:1) รูปของคนในเครดิต (วงกลม 1:1) รูปตัวละคร (3:4) และรูปหมาก (1:1)
-- ใช้งาน: ลากรูปใต้กรอบเพื่อเลื่อน ซูมด้วยแถบเลื่อนหรือล้อเมาส์ (1–5 เท่า) ปุ่มลูกศรขยับได้ กรอบไม่หลุดออกนอกรูป ปิดด้วยปุ่มยกเลิกหรือ Escape (กดพื้นหลังไม่ปิด เพราะลากแล้วปล่อยนอกกรอบได้บ่อย)
-- รูปตัวละครและรูปหมากมีปุ่ม "ใช้ทั้งรูป ไม่ครอป" รูปโปรไฟล์และรูปของคนต้องครอปเสมอเพราะแสดงเป็นวงกลม
-- การครอปทำในเบราว์เซอร์ (canvas) ได้ PNG แล้วส่งเข้าขั้นตอนย่อและอัปโหลดเดิม เซิร์ฟเวอร์ไม่เปลี่ยน คณิตศาสตร์อยู่ใน `lib/crop.ts`
-- หน้าต่างวาดที่ `body` (portal) เพราะการ์ดที่เรียกใช้มี transform ซึ่งจะขังหน้าต่างแบบ fixed ไว้ในการ์ด
+- Every place that uploads an image opens a crop dialog (`components/CropDialog.tsx`) before sending: profile pictures (circular 1:1 frame), pictures of people in the credits (circle 1:1), character pictures (3:4) and piece images (1:1)
+- Usage: drag the image under the frame to move it, zoom with the slider or mouse wheel (1–5×), arrow keys nudge it, and the frame cannot leave the image. Close with the cancel button or Escape (clicking the backdrop does not close it, because drags often end outside the frame)
+- Character and piece images have a "ใช้ทั้งรูป ไม่ครอป" ("Use whole image, don't crop") button. Profile pictures and people's pictures must always be cropped because they are shown as circles
+- Cropping is done in the browser (canvas), producing a PNG that then goes through the existing scaling and upload steps. The server does not change. The math is in `lib/crop.ts`
+- The dialog renders into `body` (portal) because the calling card has a transform, which would trap a fixed-position dialog inside the card
 
-### เตือนเมื่อถึงตา
-เจ้าของโปรเจกต์ขอ (2026-11-26): เมื่อถึงตาต้องมีอะไรให้รู้
+### Turn alert
+Requested by the project owner (2026-11-26): there must be something to signal when it is your turn
 
-- เมื่อตาเปลี่ยนมาเป็นของผู้เล่น (`becameMyTurn` ใน `lib/turnAlert.ts`): ป้าย "ถึงตาคุณแล้ว!" เด้งกลางกระดาน 1.8 วินาที (กดทะลุได้) แถบผู้เล่นของตัวเองกะพริบสามครั้ง และสั่นบนมือถือ
-- ถ้าผู้เล่นอยู่หน้าต่างหรือแท็บอื่น ชื่อแท็บเปลี่ยนเป็น "● ถึงตาคุณแล้ว! · CheckMate Live" จนกว่าจะกลับมาหรือเดินแล้ว
-- ไม่เตือน: ตาของตัวเองเพิ่งเดิน หมากฮอสที่กินต่อ (ตายังเป็นของคนเดิม) state แรกหลังเข้าห้องหรือเชื่อมต่อใหม่ และผู้ชม
-- **เสียงวางหมาก** (เจ้าของโปรเจกต์ขอให้เหมือนหมากเคาะกระดาน 2026-11-27 แทนเสียงกริ๊งเดิม: "ปัก" จังหวะเดียวและแน่น): ดังทุกตาเดินทั้งฝั่งที่เดินและคู่แข่ง หมากฮอสที่กินต่อดังทุกต่อ การกินเป็นจังหวะเดียวที่หนักและต่ำกว่าเล็กน้อย สังเคราะห์ใน `lib/sound.ts` ด้วย Web Audio ไม่มีไฟล์เสียง: เสียงกระแทกสั้น (สัญญาณรบกวนผ่าน bandpass) + เนื้อไม้ (ความถี่กลางที่ดับใน 15–50ms) + เสียงทุ้มของกระดาน (ความถี่ต่ำที่ตกลง) ตัดเสียงแหลมด้วย lowpass แล้วบีบด้วย compressor ให้เป็นก้อนเดียว มี 4 แบบใน `KNOCK_STYLES` (ไม้หนาแน่น ไม้เนื้อแข็ง หนักทุ้ม ปักสั้น) เจ้าของโปรเจกต์เลือกแบบ "ปักสั้น" (`DEFAULT_KNOCK = 'pak'`) แบบอื่นเก็บไว้เผื่อให้ผู้เล่นเลือกภายหลัง
-- ปิดเสียงได้จากป้ายรหัสห้อง ("เสียงหมาก") ค่าเก็บในเบราว์เซอร์ (`checkmate.turnSound` ชื่อเดิมเพื่อให้ค่าที่ผู้เล่นตั้งไว้ยังใช้ได้) ป้ายและการกะพริบยังแสดงเสมอ
+- When the turn passes to the player (`becameMyTurn` in `lib/turnAlert.ts`): a "ถึงตาคุณแล้ว!" ("Your turn!") tag pops up in the middle of the board for 1.8 seconds (clicks pass through it), the player's own bar flashes three times, and the phone vibrates
+- If the player is in another window or tab, the tab title changes to "● ถึงตาคุณแล้ว! · CheckMate Live" until they come back or move
+- No alert: when the player just moved themselves, for checkers multi-jumps (the turn stays with the same player), for the first state after joining or reconnecting, and for spectators
+- **Piece placement sound** (the project owner asked 2026-11-27 for it to sound like a piece knocking on a board, instead of the old chime: a single, solid "ปัก" ("pak")): plays on every move, for both the side that moved and the opponent. Checkers multi-jumps play on every step. A capture is a single beat that is slightly heavier and lower. Synthesized in `lib/sound.ts` with Web Audio, no sound files: a short impact (noise through a bandpass) + wood body (mid frequencies that die out in 15–50ms) + the board's low thump (a falling low frequency), with highs cut by a lowpass and then squeezed by a compressor into a single hit. There are 4 variants in `KNOCK_STYLES` (dense wood, hardwood, heavy bass, short knock). The project owner chose "ปักสั้น" ("short knock") (`DEFAULT_KNOCK = 'pak'`); the others are kept in case players get to choose later
+- Sound can be turned off from the room code tag ("เสียงหมาก" ("Piece sounds")). The setting is stored in the browser (`checkmate.turnSound`, the old name so that players' existing settings still apply). The tag and the flashing always show
 
-### ตาเดินที่ส่งแล้วการเชื่อมต่อขาด
-พบบนเว็บจริง (2026-11-26): ตาเดินที่ส่งออกไปตอนเซิร์ฟเวอร์กำลังดับไม่ถึงเซิร์ฟเวอร์ แต่หน้าเว็บของผู้เดินแสดงผลล่วงหน้าค้างไว้ตลอด (ไม่ถูกปฏิเสธ และ ply ไม่เปลี่ยน) ทั้งสองฝั่งจึงรอกันเอง
+### Moves sent when the connection drops
+Found on the live site (2026-11-26): a move sent while the server was going down never reached the server, but the mover's web page kept showing the preview forever (not rejected, and ply did not change), so both sides waited for each other
 
-- `Snapshot.session` ใน `lib/gameSocket.ts` เพิ่มทุกครั้งที่การเชื่อมต่อขาด ตาเดินที่แสดงล่วงหน้าผูกกับค่านี้ ถ้าเปลี่ยนก่อนได้คำตอบ หน้าเว็บทิ้งตาเดินนั้นแล้วแสดงตาม state ใหม่จากเซิร์ฟเวอร์ ผู้เล่นเดินใหม่ได้
-- ถ้าเซิร์ฟเวอร์รับตาเดินไปแล้วแต่คำตอบหายไป state ใหม่จะมี ply ที่เลยไปแล้ว ผลเหมือนกัน คือแสดงตามเซิร์ฟเวอร์
+- `Snapshot.session` in `lib/gameSocket.ts` increments every time the connection drops. A previewed move is tied to this value; if it changes before a reply arrives, the web page discards that move and shows the new state from the server, and the player can move again
+- If the server accepted the move but the reply was lost, the new state will have a ply that has already moved on. The result is the same: display follows the server
 
-### แชทระหว่างเกม
-เจ้าของโปรเจกต์กำหนด (2026-11-26): เมื่อเกมเริ่ม แชทต้องกดเปิดจากรูปของฝ่ายตรงข้าม และถ้ามีข้อความให้เด้งขึ้นเป็น popup
+### In-game chat
+Set by the project owner (2026-11-26): once the game starts, chat must be opened by clicking the opponent's picture, and new messages should pop up as a popup
 
-- แชทไม่อยู่ใต้กระดานแล้ว รูปของฝ่ายตรงข้าม (แถบผู้เล่นด้านบน) เป็นปุ่มขนาด 44px มีป้ายรูปฟองคำพูดกำกับ กดแล้วแผงแชทลอยทับกระดาน ปิดด้วยปุ่มปิด กดรูปซ้ำ หรือ Escape
-- ข้อความใหม่จากคนอื่นขณะแชทปิดอยู่ เด้งเป็นฟองคำพูดใต้รูป 6 วินาที (กดที่ฟองเพื่อเปิดแชท) และป้ายที่รูปเปลี่ยนเป็นจำนวนข้อความที่ยังไม่ได้อ่าน
-- ไม่เด้ง: ข้อความของตัวเอง ประวัติแชทตอนเข้าห้อง และข้อความจากห้องรอ
-- ในห้องรอ แชทยังเปิดอยู่ตลอดเหมือนเดิม (`hooks/useChatPopup.ts`)
+- Chat is no longer under the board. The opponent's picture (the top player bar) is a 44px button with a speech-bubble badge. Clicking it makes the chat panel float over the board. Close with the close button, clicking the picture again, or Escape
+- New messages from others while chat is closed pop up as a speech bubble under the picture for 6 seconds (click the bubble to open chat), and the badge on the picture changes to the unread message count
+- No popup: your own messages, chat history on joining, and messages from the waiting room
+- In the waiting room, chat stays open the whole time as before (`hooks/useChatPopup.ts`)
 
-### ปุ่มยอมแพ้
+### Resign button
 
-ลำดับการทำงาน:
-1. ผู้เล่นกด "ยอมแพ้" แล้วขึ้นกล่องยืนยัน
-2. Client ส่ง `{"type":"resign"}`
-3. เซิร์ฟเวอร์ตรวจว่าผู้ส่งเป็นผู้เล่นในห้องนี้และเกมยังไม่จบ
-4. ตั้งผลให้อีกฝ่ายชนะ หยุดนาฬิกา แล้ว broadcast `game_over` ไปทั้งห้อง
-5. บันทึกลง DB โดยใช้ `reason = "resign"`
+Flow:
+1. The player clicks "ยอมแพ้" ("Resign") and a confirmation box appears
+2. The client sends `{"type":"resign"}`
+3. The server checks that the sender is a player in this room and the game has not ended
+4. Sets the result to a win for the other side, stops the clock, then broadcasts `game_over` to the whole room
+5. Saves to the DB with `reason = "resign"`
 
 ```go
 case "resign":
-    color, ok := r.colorOf(msg.UserID) // ต้องเป็นผู้เล่น ไม่ใช่ spectator
+    color, ok := r.colorOf(msg.UserID) // must be a player, not a spectator
     if !ok || r.status != StatusPlaying {
         return
     }
@@ -556,269 +556,269 @@ case "resign":
 </button>
 ```
 
-กฎ: ห้ามรับ field `winner` หรือ `color` จาก client และถ้ากดซ้ำหรือส่งมาหลังเกมจบให้ไม่ต้องทำอะไร
+Rule: never accept a `winner` or `color` field from the client, and if it is clicked again or sent after the game has ended, do nothing
 
-### สไตล์ "ละครเวทีนิทาน" (branch `style-storybook`)
+### "Storybook stage" style (branch `style-storybook`)
 
-เปลี่ยนหน้าตาทั้งเว็บจากสไตล์สติกเกอร์ (เส้นหนา เงาแข็ง พาสเทล) เป็นสไตล์นิทาน ตามแบบ K ในหน้าตัวอย่างสไตล์ ทำทีละขั้น:
+Changes the look of the whole site from the sticker style (thick lines, hard shadows, pastels) to a storybook style, following design K on the style sample page. Done step by step:
 
-1. **พื้นฐาน (ทำแล้ว)**
-   - ฟอนต์: หัวข้อใช้ Noto Serif Thai เนื้อหาใช้ IBM Plex Sans Thai เสิร์ฟจากเซิร์ฟเวอร์เองผ่าน `@fontsource` เพราะ CSP ไม่ยอมให้โหลดฟอนต์จากโดเมนอื่น
-   - สี: พื้นกระดาษงาช้าง `--cream` การ์ด `--paper` เส้นขอบบาง `--frame` ทอง `--gold` ปุ่มหลัก `--pill` และฟ้ากลางคืน `--night-1..3`
-     - ตัวแปรเดิม (`--pink`, `--mint`, `--butter` ...) ยังใช้ทั้งไฟล์ จึงคงชื่อไว้แต่เปลี่ยนค่าเป็นโทนอ่อนที่เข้ากัน
-   - เส้นขอบหนา 2–3px สี Ink เปลี่ยนเป็นเส้น 1px สี `--frame` ทั้งไฟล์ เงาแข็งเปลี่ยนเป็นเงานุ่มสีน้ำเงินจาง ๆ
-   - ฉากฟ้ากลางคืนมีดาวอยู่หัวหน้า (`body::before`) ขอบล่างเป็นคลื่น แถบบนวางบนฉากนี้ด้วยตัวหนังสือสีงาช้าง
-     - ระหว่างเล่นเกมไม่มีแถบบน จึงซ่อนฉากนี้ด้วย
-   - ปุ่มหลัก (`.btn.pink`) เป็นแคปซูลสีเข้มตัวหนังสือสีงาช้าง ปุ่มอื่นทุกสีเป็นแคปซูลเส้นขอบบนกระดาษ
-   - หัวข้อหลัก (`h1.title`) มีดาว ✦ สีทองขนาบสองข้าง
-2. **หน้าหลักของการเล่น (ทำแล้ว)**
-   - ส่วนประกอบใหม่สองตัว ใช้ซ้ำได้ทุกหน้า:
-     - `StageScene`: ฉากเวทีกลางคืน มีซุ้มโค้ง ดาวกะพริบ แสงทองที่พื้น และใส่หมากตัวใหญ่ไว้ข้างในได้
-     - `Emblem`: ตราลายเส้นมงกุฎกับลายม้วน
-   - หน้าแรก: จอกว้างแบ่งครึ่ง ฉากเวทีอยู่ซ้าย เนื้อหาอยู่ขวา จอแคบฉากเป็นแถบด้านบน ลิงก์ท้ายหน้าเป็นตัวหนังสือคั่นด้วย ✦
-   - หน้าแรกมีตัวหมากตัวละครจากชุดนิทานหลายชุดลอยขึ้นลงช้า ๆ กระจายทั่วหน้า (`HomeFloaters`):
-     - จอกว้าง 14 ตัว อยู่บนฉากเวทีกับขอบจอ ไม่บังปุ่ม
-     - จอแคบ 6 ตัว อยู่ในแถบฉากด้านบนเท่านั้น
-     - ทั้งหมดเป็นของประดับ ซ่อนจากโปรแกรมอ่านหน้าจอและกดผ่านได้
-   - เลือกเกม:
-     - การ์ดเกมเป็นซุ้มโค้ง สีประจำเกมเปลี่ยนเป็นโทนจาง
-     - ป็อปอัปทุกอันมีกรอบทองสองชั้น ปุ่มปิดเป็นวงกลมสีเข้ม ตัวเลือกเวลาที่เลือกแล้วเป็นสีเข้ม
-   - ห้องรอ: ที่นั่งเป็นซุ้มโค้งบนเวทีกลางคืน คนที่พร้อมแล้วมีแสงทองล้อม รหัสห้องตัวใหญ่มีเส้นทองบนล่าง
-   - เล่นเกม: ทั้งหน้าเป็นฉากกลางคืน กรอบกระดานเป็นเส้นทองสองชั้น แถบผู้เล่นที่ถึงตาไล่สีทอง ป้าย "ถึงตาคุณแล้ว!" เป็นแคปซูลสีเข้มตัวหนังสือทอง
-   - จบเกม: ตรามงกุฎทอง เหรียญเป็นซุ้มโค้งกรอบทอง หัวข้อมี ✦ สองข้าง
-3. **หน้าอื่น (ทำแล้ว)**
-   - เข้าสู่ระบบและสมัคร: จอกว้างมีฉากเวทีด้านซ้ายแบบหน้าแรก (`.auth-scene`) จอแคบไม่มี
-   - เครดิต:
-     - กระดานตั้งอยู่บนเวทีกลางคืน ช่องเป็นสีงาช้างสลับฟ้าคราม กรอบเป็นเส้นทองสองชั้น
-     - รูปทีมงานเป็นซุ้มโค้งกรอบทอง
-     - ระยะมุมมอง (`perspective`) แปรตามความกว้างกระดาน ภาพจึงเอนเท่ากันทุกขนาดจอ และเวทีสูงพอดีกับกระดานเสมอ
-   - ข้อตกลง: เลขข้อเป็นวงกลมกรอบทองสองชั้น เส้นคั่นเป็นเส้นบาง
-   - โปรไฟล์และหน้าอื่น: หัวข้อในแถวที่ตัดบรรทัดได้กว้างอย่างน้อย 9 ตัวอักษร ข้อความข้าง ๆ ลงแถวใหม่แทนการบีบหัวข้อ
-   - แกลเลอรี:
-     - การ์ดเลือกตัวละครเป็นซุ้มโค้ง ตัวที่เลือกอยู่มีกรอบทอง
-     - เวทีตัวละครเป็นซุ้มโค้งฉากกลางคืนกรอบทองอยู่ช่วงล่าง มีแสงสีประจำตัวละครเรืองด้านหลัง
-     - ภาพตัวละครสูงกว่ากรอบ ยืนบนพื้นของซุ้มแล้วล้นออกนอกกรอบด้านบน เหมาะกับรูปที่ตัดพื้นหลังออกแล้ว (PNG พื้นโปร่ง)
-   - ชุดหมากรุก:
-     - ทั้ง 12 ชุดเปลี่ยนเป็นโทนนิทาน ช่องอ่อนเป็นสีงาช้าง ช่องเข้มเป็นสีหม่น หมากฝั่งดำสีเข้มลึก ป้ายชนิดหมากเป็นวงกลมงาช้างขอบทอง
-     - ทั้ง 12 ชุดตั้งชื่อตามนิทานอีสปที่คนรู้จักดี สีของชุดมาจากฉากในนิทาน และแต่ละชุดมีข้อคิดสั้น ๆ (`tale`) แสดงใต้ชื่อ:
-       - ฟ้าคราม: ลมเหนือกับดวงอาทิตย์, อีกากับเหยือกน้ำ
-       - มรกต: กระต่ายกับเต่า, เด็กเลี้ยงแกะ
-       - ม่วง: สุนัขจิ้งจอกกับองุ่นเปรี้ยว, ผูกกระดิ่งแมว
-       - ทอง: ห่านทองคำ, มดกับตั๊กแตน
-       - น้ำตาล: ราชสีห์กับหนู, หนูเมืองกับหนูบ้านนอก
-       - แดงอิฐ: สุนัขจิ้งจอกกับอีกา, หมาป่าในคราบแกะ
-     - id ของแต่ละชุดคงเดิม (`sky`, `mint`, ...) ชุดที่ผู้เล่นเก็บไว้ในเบราว์เซอร์จึงยังใช้ได้ เปลี่ยนแค่สี ชื่อ และข้อคิด
-     - ชุดเริ่มต้นของผู้เล่นใหม่คือ ลมเหนือกับดวงอาทิตย์ (ใช้งานอยู่) กระต่ายกับเต่า และราชสีห์กับหนู
-     - กิมมิกของแต่ละชุดอยู่ใน `web/src/lib/fables.tsx`:
-       - ลายบนช่องกระดาน (`FABLE_PATTERNS`) เป็นภาพ SVG จาง ๆ วางทับสีช่อง ใช้ทั้งบนกระดานจริงและกระดานตัวอย่าง เช่น ดวงอาทิตย์กับลมหมุน ระลอกน้ำกับก้อนกรวด กอหญ้ากับดอกโคลเวอร์ รั้วทุ่งหญ้า เถาองุ่น รอยเท้าแมวกับกระดิ่ง ฟางกับไข่ ใบไม้กับรวงข้าว ตาข่ายเชือก ถนนหินกับรวงข้าว ขนนก และขนแกะ
-       - เบี้ยเป็นตัวละครของเรื่อง (`FABLE_PAWNS`) ฝั่งขาวกับฝั่งดำเป็นคนละตัว (`FABLE_CAST`) เช่น เต่าปะทะกระต่าย และมดปะทะตั๊กแตน ยืนบนฐานแบบเบี้ยจึงยังดูออกว่าเป็นเบี้ย
-       - ตัวหมากทุกตัวของฝั่งหนึ่งเป็นตัวละครตัวเดียวกัน แต่งชุดตามตำแหน่ง (`fablePiece`):
-         - เบี้ย: ยืนบนฐาน
-         - คิง: เสื้อคลุมกับมงกุฎทอง
-         - ควีน: ชุดกระโปรงกับมงกุฎเล็กประดับพลอย
-         - เรือ: ยืนบนป้อม
-         - บิชอป: เสื้อยาวกับหมวกทรงสูง
-         - ม้า: โล่กับหอก
-       - ป้ายเล็กที่มุมยังบอกชนิดหมาก และตัวละครวาดครั้งเดียวต่อฝั่งแล้วใช้ซ้ำทุกตำแหน่ง
-       - ถ้าผู้เล่นเลือกรูปแบบอื่นให้ตัวหมากชนิดไหนในหน้าโปรไฟล์ ชนิดนั้นใช้แบบที่เลือกแทนตัวละคร
-   - เอฟเฟกต์บนกระดาน:
-     - ทุกแบบเป็นแสงทอง งาช้าง ฟ้าคราม และกุหลาบ ไม่มีเส้นขอบหนา ใช้แสงเรืองแทน
-     - เปลี่ยนชื่อเป็น ประกายดาว (ดาวสี่แฉก) กลีบกุหลาบ กระดาษทองโปรย หิ่งห้อย (ลูกแสงทองลอยขึ้น) และวงแสงทอง โดย id เดิมคงไว้
-     - ป้าย Check!/Checkmate! เป็นตัวหนังสืองาช้างขอบน้ำเงินเข้มมีแสงทอง จุดกระแทกเป็นแสงทองล้อมวงทอง
-     - ไฮไลต์บนกระดาน: เป็นกรอบปิดทองวางทับช่อง ไม่ถมช่อง (ดูหัวข้อ "ไฮไลต์ช่อง" ด้านบน) ตาที่เพิ่งเดิน หมากที่เลือก และช่องที่เดินได้เป็นกรอบทอง การกินและคิงที่ถูกรุกเป็นกรอบแดง
-4. **หน้าแอดมิน (ทำแล้ว)**
-   - ส่วนใหญ่เปลี่ยนตามขั้นที่ 1 ไปแล้ว ขั้นนี้เก็บส่วนที่เหลือ:
-     - แท็บหมวด (คน กลุ่มทีม ตัวละคร) เป็นแถบแคปซูล หมวดที่เลือกเป็นแคปซูลสีเข้ม
-     - เส้นคั่นที่เป็นเส้นประเปลี่ยนเป็นเส้นบาง ยกเว้นช่องว่างรอเพิ่ม เช่น "เพิ่มชุด" กับที่นั่งว่าง
-     - ช่องตัวอย่างหมากขาวในหน้าจัดการรูปแบบหมากใช้สีฟ้าครามของชุดราตรีดาวแทนสีชมพู
-   - ตรวจบนเครื่องด้วยหน้าเว็บที่ build แยกให้ถือว่าเป็นผู้ดูแลเสมอ (สคริปต์อยู่นอกโปรเจกต์ ไม่แตะโค้ดจริง)
-5. **มือถือ (ทำแล้ว)**
-   - ไล่ดูทุกหน้าที่ความกว้าง 390px ส่วนใหญ่ใช้ได้แล้วจากขั้นก่อนหน้า
-   - การ์ดกติกาพื้นฐานในหน้ากฎเปลี่ยนจากพาสเทลเป็นสีจางโทนทอง ฟ้าคราม และมรกต
-   - ทดสอบในเบราว์เซอร์ซ้ำทั้งชุดแล้วผ่าน: เตือนเมื่อถึงตา แชทเด้ง กระดานพอดีจอ ตาเดินที่หายตอนหลุด และหน้าไม่กระตุก
+1. **Foundation (done)**
+   - Fonts: headings use Noto Serif Thai, body uses IBM Plex Sans Thai, served from our own server via `@fontsource` because the CSP does not allow loading fonts from other domains
+   - Colors: ivory paper background `--cream`, cards `--paper`, thin borders `--frame`, gold `--gold`, primary button `--pill`, and night sky `--night-1..3`
+     - The old variables (`--pink`, `--mint`, `--butter` ...) are still used throughout the file, so the names are kept but their values changed to matching soft tones
+   - Thick 2–3px Ink borders were changed to 1px `--frame` lines throughout the file. Hard shadows were changed to soft, faint blue shadows
+   - A night-sky scene with stars sits at the top of the page (`body::before`) with a wavy bottom edge. The top bar sits on this scene with ivory text
+     - During a game there is no top bar, so this scene is hidden too
+   - The primary button (`.btn.pink`) is a dark capsule with ivory text. All other buttons, of every color, are outlined capsules on paper
+   - The main heading (`h1.title`) is flanked by gold ✦ stars on both sides
+2. **Main play pages (done)**
+   - Two new components, reusable on every page:
+     - `StageScene`: a night stage scene with an arch, twinkling stars, golden light on the floor, and room for a large piece inside
+     - `Emblem`: a line-art emblem of a crown with scrollwork
+   - Home: wide screens are split in half, stage scene on the left and content on the right. On narrow screens the scene is a band at the top. Footer links are text separated by ✦
+   - The home page has character pieces from several fable sets slowly floating up and down, scattered across the page (`HomeFloaters`):
+     - Wide screens: 14 pieces, on the stage scene and at the screen edges, not covering buttons
+     - Narrow screens: 6 pieces, only in the scene band at the top
+     - All are decorative, hidden from screen readers, and clicks pass through them
+   - Game selection:
+     - Game cards are arches; each game's color changed to a faded tone
+     - Every popup has a double gold frame, the close button is a dark circle, and the selected time option is dark
+   - Waiting room: seats are arches on a night stage; people who are ready are surrounded by golden light. The room code is large with gold lines above and below
+   - Game: the whole page is a night scene, the board frame is a double gold line, the player bar of the side to move has a gold gradient, and the "ถึงตาคุณแล้ว!" ("Your turn!") tag is a dark capsule with gold text
+   - Game over: a gold crown emblem, medals are gold-framed arches, and the heading has ✦ on both sides
+3. **Other pages (done)**
+   - Login and sign-up: wide screens have a stage scene on the left like the home page (`.auth-scene`); narrow screens don't
+   - Credits:
+     - The board stands on a night stage, squares alternate ivory and azure, and the frame is a double gold line
+     - Team member pictures are gold-framed arches
+     - The viewing distance (`perspective`) varies with the board width, so the tilt is the same on every screen size and the stage height always matches the board
+   - Terms: item numbers are circles with a double gold frame; dividers are thin lines
+   - Profile and other pages: headings in rows that can wrap are at least 9 characters wide; the text beside them moves to a new row instead of squeezing the heading
+   - Gallery:
+     - Character select cards are arches; the selected one has a gold frame
+     - The character stage is a night-scene arch with a gold frame in the lower part, with a glow in the character's color behind it
+     - The character image is taller than the frame, standing on the arch's floor and spilling out over the top of the frame, suited to images with the background removed (transparent PNG)
+   - Chess sets:
+     - All 12 sets changed to storybook tones: light squares are ivory, dark squares are muted colors, Black's pieces are deep dark, and the piece-type badges are ivory circles with a gold rim
+     - All 12 sets are named after well-known Aesop's fables. Each set's colors come from a scene in the fable, and each set has a short moral (`tale`) shown under its name:
+       - Azure: The North Wind and the Sun, The Crow and the Pitcher
+       - Emerald: The Tortoise and the Hare, The Boy Who Cried Wolf
+       - Purple: The Fox and the Grapes, Belling the Cat
+       - Gold: The Goose That Laid the Golden Eggs, The Ant and the Grasshopper
+       - Brown: The Lion and the Mouse, The Town Mouse and the Country Mouse
+       - Brick red: The Fox and the Crow, The Wolf in Sheep's Clothing
+     - Each set's id is unchanged (`sky`, `mint`, ...), so sets players saved in their browser still work; only the colors, names and morals changed
+     - The default sets for new players are The North Wind and the Sun (active), The Tortoise and the Hare, and The Lion and the Mouse
+     - Each set's gimmicks are in `web/src/lib/fables.tsx`:
+       - Patterns on the board squares (`FABLE_PATTERNS`) are faint SVG images laid over the square colors, used on both the real board and the preview board, e.g. sun and whirlwind, water ripples and pebbles, grass tufts and clover, meadow fence, grapevines, cat paw prints and bells, straw and eggs, leaves and ears of grain, rope net, cobblestone road and ears of grain, feathers, and sheep's wool
+       - Pawns are the story's characters (`FABLE_PAWNS`); White and Black are different characters (`FABLE_CAST`), e.g. tortoise vs. hare and ant vs. grasshopper, standing on a pawn-style base so they are still recognizable as pawns
+       - Every piece of one side is the same character, dressed according to its role (`fablePiece`):
+         - Pawn: standing on a base
+         - King: robe and gold crown
+         - Queen: gown and small jeweled crown
+         - Rook: standing on a tower
+         - Bishop: long coat and tall hat
+         - Knight: shield and lance
+       - The small corner badge still shows the piece type, and the character is drawn once per side and reused for every role
+       - If a player chooses another style for any piece type on the profile page, that type uses the chosen style instead of the character
+   - Board effects:
+     - All are gold, ivory, azure and rose light, with no thick outlines; glows are used instead
+     - Renamed to star sparkle (four-point stars), rose petals, gold confetti, fireflies (golden light orbs floating up) and golden ring, with the old ids kept
+     - The Check!/Checkmate! tags are ivory text with a dark blue outline and golden glow. The impact point is golden light surrounded by a gold ring
+     - Board highlights: gilded frames laid over the square, not filling it (see the "Square highlights" item above). The last move, the selected piece and reachable squares have gold frames; captures and a king in check have red frames
+4. **Admin pages (done)**
+   - Most of it already changed with step 1. This step covers the rest:
+     - Category tabs (People, Team groups, Characters) are a capsule bar; the selected category is a dark capsule
+     - Dashed dividers changed to thin lines, except empty placeholder slots such as "เพิ่มชุด" ("Add set") and empty seats
+     - The white-piece preview slot on the piece style admin page uses the azure of the starry night set instead of pink
+   - Checked locally with a separately built web page that always treats the user as an admin (the script is outside the project and does not touch the real code)
+5. **Mobile (done)**
+   - Went through every page at 390px width; most already worked thanks to earlier steps
+   - The basic rules cards on the rules page changed from pastels to faded gold, azure and emerald tones
+   - Re-ran the full set of browser tests and they passed: turn alert, chat popups, board fits screen, moves lost on disconnect, and no page jitter
 
-6. **รอบขัดเกลา (ทำแล้ว)** แก้จุดที่ดูหยาบหรือเหมือนงานเด็ก:
-   - ตัวหมาก:
-     - ค่าเริ่มต้นเป็นชุด "คลาสสิก" ที่วาดเป็นเวกเตอร์เอง (ฐานสองชั้น ลำตัวทรงกลึง แหวนทองที่คอ) หน้าตาเหมือนกันทุกเครื่อง
-     - รูปแบบสัญลักษณ์จากฟอนต์ของเครื่อง (`glyph`) เลิกใช้ ค่าที่ผู้เล่นเก็บไว้กลับเป็นค่าเริ่มต้น
-     - เบี้ยเริ่มต้นเป็นตัวละครนิทานของชุด (`DEFAULT_STYLES.P = 'fable'`) วาดใหม่ด้วยเส้นหนาเท่ากัน ใช้สีรองสีเดียวกับสีทอง และไม่มีหน้ายิ้ม
-     - ตัวละครแต่งชุดตามตำแหน่งทั้งชุดยังเลือกได้เป็นรายตัวในโปรไฟล์ (รูปแบบ "ตัวละครนิทาน")
-     - ป้ายบอกชนิดที่มุมแสดงเฉพาะตัวที่รูปทรงไม่ได้บอกชนิดเอง (ตัวละครที่ไม่ใช่เบี้ย และรูปที่ทีมงานอัปโหลด)
-     - ลายบนช่องกระดานจางลงครึ่งหนึ่ง
-   - ไอคอนหมากทุกที่ (โลโก้แถบบน การ์ดเกม เหรียญ รูปโปรไฟล์ว่าง หน้ากฎ มงกุฎของฮอส) ใช้ตัวหมากเวกเตอร์ผ่าน `PieceIcon` แทนสัญลักษณ์จากฟอนต์
-   - ฉากเวที (`StageScene`): เพิ่มพระจันทร์เสี้ยว ซุ้มเป็นเส้นทองสองชั้น และพื้นเวทีลายตารางหมากรุกแบบมีมิติ (ขนาดแปรตามความสูงพื้นด้วยหน่วย `cqh`)
-   - ขอบฉากที่เคยเป็นเส้นหยักซิกแซกเปลี่ยนเป็นทรงเรียบ: แถบฟ้าด้านบนโค้งมีเส้นทอง ฉากหน้าแรกและหน้าเข้าสู่ระบบเป็นแผงทรงซุ้มกรอบทอง
-   - หน้าแรก: ตัวหมากลอยอยู่ในฉาก 9 ตัว (จอแคบ 5 ตัว) มีตัวเด่นตรงกลาง เอียงเล็กน้อย ไม่กระจายทั่วหน้า
-   - การ์ดเกมเป็นตัวหมากงาช้างบนฟ้ากลางคืน สีประจำเกมเป็นแสงเรืองด้านหลัง
-   - ปุ่มรองใช้เส้นขอบสีกระดาษเข้มแทนเส้นดำ และเลิกใช้ตัวอักษรมีเส้นขอบ (text-stroke) ในการ์ดแกลเลอรีและที่อื่น
-   - หน้าโยนเหรียญ: พื้นหลังเป็นฟ้ากลางคืน กล่องมีกรอบทองสองชั้น เหรียญเป็นเหรียญทองกับเหรียญเงินอมฟ้า
+6. **Polish pass (done)** Fixed spots that looked rough or childish:
+   - Pieces:
+     - The default is the "คลาสสิก" ("Classic") set, drawn as our own vectors (two-tier base, turned body, gold ring at the neck), looking the same on every device
+     - The device-font symbol style (`glyph`) is retired; values players had saved fall back to the default
+     - The default pawn is the set's fable character (`DEFAULT_STYLES.P = 'fable'`), redrawn with uniform line weight, using a single secondary color alongside gold, and without a smiley face
+     - Characters dressed by role for the whole set can still be chosen per piece on the profile (the "ตัวละครนิทาน" ("Fable character") style)
+     - The corner type badge appears only on pieces whose shape does not show the type itself (non-pawn characters and images uploaded by the team)
+     - Board square patterns were made half as strong
+   - Piece icons everywhere (top bar logo, game cards, medals, empty profile picture, rules page, checkers king crown) use vector pieces via `PieceIcon` instead of font symbols
+   - Stage scene (`StageScene`): added a crescent moon, a double gold-line arch, and a stage floor with a dimensional checkerboard pattern (sized relative to the floor height with `cqh` units)
+   - Scene edges that used to be zigzag lines changed to smooth shapes: the sky band at the top is curved with a gold line, and the home and login scenes are arch-shaped panels with gold frames
+   - Home: 9 pieces float in the scene (5 on narrow screens), with a featured piece in the center, slightly tilted, not scattered across the page
+   - Game cards are ivory pieces on a night sky, with the game's color as a glow behind them
+   - Secondary buttons use a dark paper-colored border instead of a black line, and outlined text (text-stroke) is no longer used in gallery cards and elsewhere
+   - Coin toss screen: night-sky background, a box with a double gold frame, and the coins are a gold coin and a bluish silver coin
 
-7. **การเคลื่อนไหวของ UI (ทำแล้ว)** เปลี่ยนจากเด้งแรงแบบสติกเกอร์เป็นนุ่มและสงบแบบม่านเวที:
-   - ตัวแปรกลางใน `:root`: `--ease-out` (ชะลอนุ่ม ไม่เด้ง) ใช้กับการปรากฏของหน้าและป็อปอัป ส่วน `--bounce` ลดเหลือเด้งเบามาก ใช้กับของชิ้นเล็ก
-   - เปิดหน้า: เนื้อหาเลื่อนขึ้นพร้อมจางเข้าทีละส่วน ห่างกัน 0.07 วินาที ไม่ย่อขยาย
-   - ป็อปอัป (`dialogIn`): ลอยขึ้น 14px พร้อมจางเข้า แทนการขยายจากครึ่งขนาดแล้วเด้ง ปุ่มข้างในจึงแทบไม่ขยับและกดได้ทันที
-   - ตรา (`Emblem`): มงกุฎจางเข้า ลายม้วนถูกวาดออกมา แล้วเพชรปิดท้าย ใช้ `pathLength=1` กับ `stroke-dashoffset`
-   - หน้าแรก: ตัวหมากในฉากปรากฏทีละตัว พระจันทร์เรืองแสงเข้มอ่อนช้า ๆ ดาวประดับหัวข้อกะพริบช้า ๆ
-   - ปุ่ม: ชี้แล้วยกขึ้น 1px ขอบเป็นสีทอง เงาลึกขึ้น ปุ่มหลักมีแสงทองกวาดผ่าน การ์ดเกมยกขึ้น 4px พร้อมขอบทอง
-   - ห้องรอ: ที่นั่งของคนที่พร้อมแล้วมีแสงทองหายใจช้า ๆ
-   - กระดาน: หมากวางลงช่องแบบยกเล็กน้อยแล้ววางนุ่ม ๆ (0.38 วินาที) ป้าย "ถึงตาคุณแล้ว!" เลื่อนขึ้นพร้อมจางเข้า ไม่หมุน
-   - ผู้ใช้ที่ตั้งเครื่องให้ลดการเคลื่อนไหว (`prefers-reduced-motion`) เห็นทุกอย่างครบทันทีโดยไม่มีการเคลื่อนไหว
+7. **UI motion (done)** Changed from strong sticker-style bouncing to soft and calm, like a stage curtain:
+   - Shared variables in `:root`: `--ease-out` (soft deceleration, no bounce) used for page and popup appearance, while `--bounce` is reduced to a very slight bounce used for small items
+   - Page open: content slides up and fades in one section at a time, 0.07 seconds apart, with no scaling
+   - Popups (`dialogIn`): float up 14px while fading in, instead of growing from half size and bouncing, so the buttons inside barely move and can be clicked immediately
+   - Emblem (`Emblem`): the crown fades in, the scrollwork draws itself out, then a diamond finishes it off, using `pathLength=1` with `stroke-dashoffset`
+   - Home: pieces in the scene appear one at a time, the moon's glow slowly brightens and dims, and the heading's decorative stars twinkle slowly
+   - Buttons: on hover they lift 1px, the border turns gold and the shadow deepens; the primary button has a gold shine sweeping across. Game cards lift 4px with a gold border
+   - Waiting room: the seats of people who are ready have a slowly breathing golden glow
+   - Board: pieces land on their squares with a slight lift and then settle softly (0.38 seconds). The "ถึงตาคุณแล้ว!" ("Your turn!") tag slides up while fading in, without rotating
+   - Users who set their device to reduce motion (`prefers-reduced-motion`) see everything complete immediately with no motion
 
-8. **รายละเอียดของแบรนด์ และหน้าเล่นเกมบนจอกว้าง (ทำแล้ว)**
-   - ไอคอนแท็บ (`web/public/favicon.svg`) เป็นม้าหมากรุกสีงาช้างบนฟ้ากลางคืน แทนไอคอนตั้งต้นของ Vite
-   - การ์ดตอนแชร์ลิงก์: `index.html` มีคำอธิบายและแท็ก Open Graph ชี้ไปที่ `web/public/og.png` (1200×630) ซึ่งถ่ายจากหน้าแรกจริง
-     - ที่อยู่รูปเขียนเป็น `https://checkmate-live.fly.dev/og.png` ถ้าเปลี่ยนโดเมนต้องแก้ตาม
-   - รูปโปรไฟล์สำเร็จรูป: ตัวหมากคลาสสิกสีงาช้างบนพื้นสีเข้ม รูปที่อัปโหลดวาดจาก SVG ตัวเดียวกับที่แสดงบนปุ่ม (`presetAvatarBlob`)
-   - ข้อมูลตัวอย่างของเครดิตและแกลเลอรีใช้สีโทนนิทาน
-   - หน้าเล่นเกมบนจอกว้างตั้งแต่ 1100px:
-     - กระดานอยู่ซ้ายและสูงเกือบเต็มจอ (จอ 1280×800 กระดานกว้าง 776px จากเดิม 614px)
-     - แผงกระดาษกรอบทองด้านขวาเรียงจากบนลงล่าง: รหัสห้องกับปุ่มยอมแพ้ → คู่แข่ง → ตรากับสถานะตัวใหญ่ → ตัวเอง
-     - ใช้ grid ย้ายชิ้นเดิมทั้งหมด โครงสร้างหน้าเหมือนจอแคบ กล่องแชทและข้อความเด้งเปิดในแผงขวาใต้แถบคู่แข่ง
-     - สถานะตัวใหญ่ (`.game-side`) เป็นสำเนาเพื่อการแสดงผล ซ่อนจากโปรแกรมอ่านหน้าจอ แถบสถานะเดิมยังอยู่ให้โปรแกรมอ่าน
-   - ป้าย "ถึงตาคุณแล้ว!" ย้ายขึ้นไปเหนือกลางกระดาน ไม่ทับป้าย Check! และวงกะพริบของแถบผู้เล่นเป็นสีทอง
+8. **Brand details, and the game page on wide screens (done)**
+   - The tab icon (`web/public/favicon.svg`) is an ivory chess knight on a night sky, replacing Vite's default icon
+   - Link-share card: `index.html` has a description and Open Graph tags pointing to `web/public/og.png` (1200×630), captured from the real home page
+     - The image URL is written as `https://checkmate-live.fly.dev/og.png`; if the domain changes it must be updated to match
+   - Preset profile pictures: ivory classic pieces on a dark background. The uploaded image is drawn from the same SVG shown on the button (`presetAvatarBlob`)
+   - Sample data for the credits and gallery use storybook tones
+   - Game page on wide screens from 1100px:
+     - The board is on the left and nearly full screen height (on a 1280×800 screen the board is 776px wide, up from 614px)
+     - A gold-framed paper panel on the right, top to bottom: room code and resign button → opponent → emblem and large status → yourself
+     - Uses grid to rearrange all the existing pieces; the page structure is the same as on narrow screens. The chat box and message popups open in the right panel under the opponent bar
+     - The large status (`.game-side`) is a display-only copy hidden from screen readers; the original status bar remains for screen readers
+   - The "ถึงตาคุณแล้ว!" ("Your turn!") tag moved up above the center of the board so it does not cover the Check! tag, and the player bar's flashing ring is gold
 
 ---
 
 ## 5. Security
 
-> หลักสำคัญ: **อย่าเชื่ออะไรที่มาจาก client** ให้เซิร์ฟเวอร์เป็นผู้ตัดสินทุกอย่าง
+> Key principle: **never trust anything that comes from the client**; the server decides everything
 
 ### Auth
-- ตรวจ JWT ของ Supabase (ลายเซ็นผ่าน JWKS, `exp`, `aud`) ทุกครั้งที่เปิด WebSocket
-- ไม่ส่ง token ใน URL ให้ส่งเป็นข้อความแรก ถ้าไม่ผ่านใน 5 วินาทีให้ตัดการเชื่อมต่อ
-- ผูกผู้เล่นกับ `user_id` ไม่ใช่ connection
+- Verify the Supabase JWT (signature via JWKS, `exp`, `aud`) every time a WebSocket is opened
+- Do not send the token in the URL; send it as the first message. If it does not pass within 5 seconds, disconnect
+- Tie players to `user_id`, not to the connection
 
-**ที่ทำจริง (เฟส 4):**
-- โปรเจกต์ Supabase ต้องใช้ signing key แบบ asymmetric (ES256/RS256) เซิร์ฟเวอร์รับเฉพาะสองอัลกอริทึมนี้ และตรวจ `iss` เพิ่มด้วย
-- ผู้เล่นมีสองแบบ: ผู้ใช้ที่ login (user ID = `sub` ใน JWT) และ guest (token ที่ Go server ออกเอง ขึ้นต้นด้วย `guest_`) เล่นด้วยกันได้
-- ถ้าไม่ตั้ง `SUPABASE_JWKS_URL` (server) หรือ `VITE_SUPABASE_URL` (web) ระบบทำงานแบบ guest อย่างเดียว
-- หน้าเว็บ login ด้วยอีเมลและรหัสผ่านผ่าน `supabase-js` รหัสผ่านไม่ผ่าน Go server
+**What was actually built (phase 4):**
+- The Supabase project must use an asymmetric signing key (ES256/RS256). The server accepts only these two algorithms and also checks `iss`
+- There are two kinds of players: logged-in users (user ID = `sub` in the JWT) and guests (a token issued by the Go server itself, prefixed with `guest_`). They can play together
+- If `SUPABASE_JWKS_URL` (server) or `VITE_SUPABASE_URL` (web) is not set, the system runs in guest-only mode
+- The web page logs in with email and password through `supabase-js`; passwords never pass through the Go server
 
-### ตรรกะเกม
-- ตรวจทุกตาเดินว่าผู้ส่งอยู่ในห้องนี้ เป็นสีที่ถึงตาเดิน และตาเดินถูกกติกา
-- นาฬิกานับที่เซิร์ฟเวอร์เท่านั้น
-- ใช้เลข `ply` กันการส่งซ้ำหรือส่งตาเดินเก่าเข้ามาใหม่
-- รหัสห้องเป็นตัวอักษรผสมตัวเลข 6 ตัว (เดิมตัวเลข 6 หลัก) ที่สุ่มด้วย `crypto/rand` (ดูหัวข้อ "รหัสห้อง 6 หลัก" เรื่องความเสี่ยงที่ยอมรับ)
+### Game logic
+- Check on every move that the sender is in this room, is the color to move, and that the move is legal
+- The clock is counted only on the server
+- Use the `ply` number to prevent duplicate sends or replaying old moves
+- Room codes are 6 mixed letters and digits (previously 6 digits), randomized with `crypto/rand` (see the "Room codes" section for the accepted risk)
 
-### WebSocket และการกันสแปม
-- ตรวจ Origin (`OriginPatterns`)
-- จำกัดขนาดข้อความ `SetReadLimit(4096)`
-- ใส่ rate limit ต่อ connection เช่น 10 ข้อความต่อวินาที (`golang.org/x/time/rate`)
-- จำกัดจำนวน connection ต่อ IP หรือต่อ user และจำนวนห้องที่สร้างได้ต่อคน
-- ใช้ ping/pong ตัด connection ที่ค้าง และลบห้องที่ว่างนาน
-- decode JSON แบบเข้มงวด (`DisallowUnknownFields`) และตรวจรูปแบบช่องหมาก `^[a-h][1-8]$`
+### WebSocket and spam protection
+- Check Origin (`OriginPatterns`)
+- Limit message size `SetReadLimit(4096)`
+- Add a per-connection rate limit, e.g. 10 messages per second (`golang.org/x/time/rate`)
+- Limit the number of connections per IP or per user, and the number of rooms each person can create
+- Use ping/pong to drop stale connections, and remove rooms that have been empty for a long time
+- Decode JSON strictly (`DisallowUnknownFields`) and check the square format `^[a-h][1-8]$`
 
-**ที่ทำจริง (เฟส 7):** โควตาทั้งหมดอยู่ใน memory ของเซิร์ฟเวอร์ (ระบบมี instance เดียว) ค่าอยู่ที่ `hub.Config` และ `httpapi.DefaultLimits`
+**What was actually built (phase 7):** all quotas live in the server's memory (the system has a single instance). Values are in `hub.Config` and `httpapi.DefaultLimits`
 
-| เรื่อง | โควตา | นับต่อ |
+| Item | Quota | Counted per |
 |---|---|---|
-| WebSocket ที่เปิดพร้อมกัน | 40 | IP (นับตั้งแต่ก่อน auth) |
-| WebSocket ที่เปิดพร้อมกัน | 8 | ผู้ใช้ |
-| ข้อความใน WebSocket | รัว 20 จากนั้น 10 ต่อวินาที ส่งเกินซ้ำ 30 ครั้งถูกตัด | connection |
-| ห้องที่ยังไม่จบ | 5 | ผู้สร้าง |
-| ห้องทั้งหมด | 1000 | เซิร์ฟเวอร์ |
-| สร้างห้อง | รัว 5 จากนั้น 1 ต่อ 10 วินาที | ผู้ใช้ |
-| ขอตัวตน guest | รัว 10 จากนั้น 1 ต่อ 6 วินาที | IP |
-| คำขอเขียนใต้ `/api` (นับก่อนตรวจ token) | รัว 30 จากนั้น 1 ต่อวินาที | IP |
-| คำขออ่านใต้ `/api` | รัว 120 จากนั้น 4 ต่อวินาที | IP |
-| แก้ชื่อหรือลบรูป | รัว 5 จากนั้น 1 ต่อ 10 วินาที | ผู้ใช้ |
-| อัปโหลดรูป | รัว 3 จากนั้น 1 ต่อนาที | ผู้ใช้ |
+| Concurrent WebSockets | 40 | IP (counted from before auth) |
+| Concurrent WebSockets | 8 | User |
+| WebSocket messages | Burst of 20, then 10 per second; exceeding it 30 times disconnects | Connection |
+| Unfinished rooms | 5 | Creator |
+| Total rooms | 1000 | Server |
+| Create room | Burst of 5, then 1 per 10 seconds | User |
+| Request guest identity | Burst of 10, then 1 per 6 seconds | IP |
+| Write requests under `/api` (counted before token check) | Burst of 30, then 1 per second | IP |
+| Read requests under `/api` | Burst of 120, then 4 per second | IP |
+| Change name or delete image | Burst of 5, then 1 per 10 seconds | User |
+| Upload image | Burst of 3, then 1 per minute | User |
 
-- IP ของผู้ใช้มาจากที่อยู่ของ connection เว้นแต่ตั้ง `CLIENT_IP_HEADER` (บน Fly.io ต้องตั้งเป็น `Fly-Client-IP` ไม่งั้นทุกคนถูกนับเป็น IP เดียวกันของ proxy) ห้ามตั้งถ้าเซิร์ฟเวอร์รับคำขอตรงจากอินเทอร์เน็ต เพราะผู้ใช้ปลอม header ได้
-- IPv6 นับรวมเป็นช่วง /64
-- โควตาต่อ IP เผื่อไว้สำหรับหลายคนที่ใช้อินเทอร์เน็ตเดียวกัน ถ้ามีกลุ่มใหญ่กว่า 40 คนหลัง IP เดียวต้องเพิ่ม `MaxConnsPerIP`
+- The user's IP comes from the connection address unless `CLIENT_IP_HEADER` is set (on Fly.io it must be set to `Fly-Client-IP`, otherwise everyone is counted as the proxy's single IP). Do not set it if the server receives requests directly from the internet, because users can forge the header
+- IPv6 is counted per /64 range
+- Per-IP quotas leave room for several people sharing one internet connection. If a group larger than 40 people is behind one IP, `MaxConnsPerIP` must be increased
 
-### แชท
-- ห้ามใช้ `dangerouslySetInnerHTML`
-- จำกัดความยาวและความถี่ของข้อความ และมีระบบ report หรือ mute
+### Chat
+- Never use `dangerouslySetInnerHTML`
+- Limit message length and frequency, and have a report or mute system
 
-**ที่ทำจริง (เฟส 7):**
-- **เอาออกจากหน้าเว็บแล้ว (เจ้าของโปรเจกต์กำหนด 2026-11-27):** แชทไม่มีปุ่ม "ซ่อน" และ "รายงาน" อีก ข้อความ `report` ฝั่งเซิร์ฟเวอร์และตาราง `chat_reports` ยังอยู่แต่ไม่มีอะไรเรียกใช้ สองข้อข้างล่างคือสิ่งที่เคยมี
-- ปุ่ม "ซ่อน" ซ่อนทุกข้อความของผู้ส่งคนนั้นบนจอของคนที่กด จนกว่าจะออกจากห้องหรือกด "แสดงทั้งหมด"
-- ปุ่ม "รายงาน" บันทึกลงตาราง `chat_reports` (ห้อง ข้อความ ผู้ส่ง ผู้รายงาน เวลา) และลง log ของเซิร์ฟเวอร์โดยไม่มีเนื้อความ ดูรายการล่าสุดด้วย `go run ./cmd/dbcheck -reports`
-- ยังไม่มีการลงโทษอัตโนมัติและยังไม่มีระบบ ban ผู้ดูแลต้องอ่านรายงานเอง
+**What was actually built (phase 7):**
+- **Removed from the web page (set by the project owner 2026-11-27):** chat no longer has "ซ่อน" ("Hide") and "รายงาน" ("Report") buttons. The server-side `report` message and the `chat_reports` table still exist but nothing uses them. The two items below describe what used to exist
+- The "ซ่อน" ("Hide") button hid all messages from that sender on the screen of the person who clicked, until they left the room or clicked "แสดงทั้งหมด" ("Show all")
+- The "รายงาน" ("Report") button saved to the `chat_reports` table (room, message, sender, reporter, time) and to the server log without the message text. View the latest entries with `go run ./cmd/dbcheck -reports`
+- There is no automatic punishment and no ban system yet; admins must read reports themselves
 
 ### Database
-- รหัสผ่าน DB และ service role key อยู่ใน env ของ Go เท่านั้น
-- เปิด RLS ทุกตาราง ฝั่ง client ใช้ได้แค่ anon key
-- ใช้ parameterized query ผ่าน `sqlc` หรือ `pgx`
+- The DB password and service role key live only in Go's env
+- RLS enabled on every table; the client side can use only the anon key
+- Use parameterized queries through `sqlc` or `pgx`
 
-### Server และ Infra
-- ใช้ HTTPS/WSS เท่านั้น (Fly.io บังคับ HTTPS ด้วย `force_https`)
-- ตั้ง CORS เฉพาะโดเมนของเรา และใส่ security headers (CSP, HSTS)
-- ตั้ง timeout ให้ `http.Server` (`ReadHeaderTimeout`, `IdleTimeout`)
+### Server and Infra
+- HTTPS/WSS only (Fly.io enforces HTTPS with `force_https`)
+- Restrict CORS to our own domains and add security headers (CSP, HSTS)
+- Set timeouts on `http.Server` (`ReadHeaderTimeout`, `IdleTimeout`)
 
-**ที่ทำจริง (เฟส 7):** ทุก response มี `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `connect-src` เฉพาะเซิร์ฟเวอร์เองกับ origin ของ Supabase), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy` และ `Permissions-Policy` ส่วน `style-src` ต้องยอม `'unsafe-inline'` เพราะกระดานหมากรุกกำหนด style ในตัว element
-- รัน `govulncheck` และ `npm audit` ใน CI
-- ห้ามเก็บ token หรือรหัสผ่านลง log
+**What was actually built (phase 7):** every response has `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `connect-src` only the server itself and the Supabase origin), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`. `style-src` must allow `'unsafe-inline'` because the chessboard sets inline styles on elements
+- Run `govulncheck` and `npm audit` in CI
+- Never write tokens or passwords to logs
 
 ### Anti-cheat
-- ช่วงแรกใช้ระบบ report และ ban ถ้าระบบโตค่อยเพิ่มการตรวจสถิติเทียบกับ engine
+- Initially use a report and ban system; if the system grows, add statistical checks against an engine
 
 ---
 
-## 6. CI/CD และการขึ้นระบบ (GitHub Actions + Fly.io)
+## 6. CI/CD and deployment (GitHub Actions + Fly.io)
 
-ระบบจริงรันบน **Fly.io** เครื่องเดียว ที่สิงคโปร์ (เจ้าของโปรเจกต์เลือกแทน VPS + Caddy ที่ออกแบบไว้ตอนแรก) Fly.io ออกใบรับรอง HTTPS ให้เองและรองรับ WebSocket
+Production runs on a single **Fly.io** machine in Singapore (the project owner chose this instead of the VPS + Caddy originally designed). Fly.io issues HTTPS certificates itself and supports WebSocket
 
-| เหตุการณ์ | ขั้นตอน |
+| Event | Steps |
 |---|---|
-| Pull Request | Go: gofmt, vet, test `-race`, govulncheck, build · React: lint, test, build, npm audit · Docker image: build (ไม่ push) |
-| Push เข้า `main` | ทดสอบทั้งหมด → `flyctl deploy` (Fly.io build image จาก `Dockerfile`) → ตรวจว่า `/healthz` ตอบ |
+| Pull Request | Go: gofmt, vet, test `-race`, govulncheck, build · React: lint, test, build, npm audit · Docker image: build (no push) |
+| Push to `main` | Run all tests → `flyctl deploy` (Fly.io builds the image from `Dockerfile`) → check that `/healthz` responds |
 
-- **Image:** multi-stage build (Node → Go → distroless) รันแบบ non-root
-- **การตั้งค่าเครื่อง:** `fly.toml` ที่รากของ repo
-- **เครื่องเดียวเสมอ:** ห้องและ WebSocket อยู่ในหน่วยความจำของเครื่องเดียว จึงปิด scale-to-zero (`auto_stop_machines = "off"`) และ deploy ด้วย `--ha=false` ถ้ามีสองเครื่อง ผู้เล่นสองคนในห้องเดียวกันอาจไปคนละเครื่องและไม่เจอกัน
-- **ระหว่าง deploy:** เครื่องเก่าถูกปิดแล้วเครื่องใหม่เปิด ผู้เล่นหลุดชั่วครู่ หน้าเว็บเชื่อมต่อใหม่เอง ห้องที่เล่นอยู่ถูกกู้จากฐานข้อมูล และผู้เล่นมีเวลา `ABANDON_GRACE` ในการกลับเข้ามา
+- **Image:** multi-stage build (Node → Go → distroless), runs as non-root
+- **Machine configuration:** `fly.toml` at the repo root
+- **Always a single machine:** rooms and WebSockets live in one machine's memory, so scale-to-zero is turned off (`auto_stop_machines = "off"`) and deploys use `--ha=false`. With two machines, two players in the same room could land on different machines and never see each other
+- **During a deploy:** the old machine is shut down and the new one started. Players disconnect briefly, the web page reconnects on its own, rooms in progress are restored from the database, and players have `ABANDON_GRACE` to come back
 
-### ตั้งค่าครั้งแรก (ทำโดยเจ้าของโปรเจกต์)
-ทำตามลำดับ ทุกคำสั่งรันที่รากของ repo
+### First-time setup (done by the project owner)
+Do these in order; every command runs at the repo root
 
-1. ติดตั้ง flyctl แล้ว `fly auth login` (สมัครบัญชี Fly.io ถ้ายังไม่มี)
-2. สร้างแอป: `fly apps create checkmate-live` ถ้าชื่อนี้มีคนใช้แล้ว ให้เลือกชื่ออื่น แล้วแก้ `app` และ `ALLOWED_ORIGINS` ใน `fly.toml` ให้ตรงกัน
-3. ตั้งความลับของเซิร์ฟเวอร์ (ค่าเดียวกับใน `server/.env` ห้ามส่งค่าเหล่านี้ในแชทหรือ commit):
+1. Install flyctl, then `fly auth login` (sign up for a Fly.io account if you don't have one)
+2. Create the app: `fly apps create checkmate-live`. If the name is taken, choose another name, then update `app` and `ALLOWED_ORIGINS` in `fly.toml` to match
+3. Set the server secrets (the same values as in `server/.env`; never send these values in chat or commit them):
    ```
    fly secrets set --stage DATABASE_URL="..." SUPABASE_JWKS_URL="..." GUEST_SECRET="..."
    ```
-   `GUEST_SECRET` ต้องตั้ง ไม่งั้นผู้เล่นรับเชิญจะเสียที่นั่งทุกครั้งที่ deploy
-4. ใน Supabase (Authentication → URL Configuration) ตั้ง Site URL เป็น `https://<ชื่อแอป>.fly.dev`
-5. ใน GitHub (Settings → Secrets and variables → Actions):
-   - Secret `FLY_API_TOKEN` จาก `fly tokens create deploy`
-   - Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (ค่าเดียวกับใน `web/.env.local` เป็นค่าสาธารณะ)
+   `GUEST_SECRET` must be set, otherwise guest players lose their seats on every deploy
+4. In Supabase (Authentication → URL Configuration) set the Site URL to `https://<app name>.fly.dev`
+5. In GitHub (Settings → Secrets and variables → Actions):
+   - Secret `FLY_API_TOKEN` from `fly tokens create deploy`
+   - Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (the same values as in `web/.env.local`; these are public values)
    - Variable `DEPLOY_ENABLED` = `true`
-6. merge เข้า `main` แล้ว GitHub Actions จะ deploy ให้ หรือ deploy เองครั้งแรกด้วย
+6. Merge into `main` and GitHub Actions will deploy, or deploy manually the first time with
    `fly deploy --ha=false --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_ANON_KEY=...`
 
-### ตัวแปรของเซิร์ฟเวอร์
-| ตัวแปร | ตั้งที่ | หมายเหตุ |
+### Server variables
+| Variable | Set in | Notes |
 |---|---|---|
-| `DATABASE_URL` | Fly secret | session pooler ของ Supabase (IPv4) |
+| `DATABASE_URL` | Fly secret | Supabase session pooler (IPv4) |
 | `SUPABASE_JWKS_URL` | Fly secret | `https://[ref].supabase.co/auth/v1/.well-known/jwks.json` |
-| `GUEST_SECRET` | Fly secret | สุ่มยาว ๆ ถ้าไม่ตั้ง token ของ guest ใช้ไม่ได้หลังรีสตาร์ต |
-| `ALLOWED_ORIGINS` | `fly.toml` | ที่อยู่ของเว็บ เช่น `https://checkmate-live.fly.dev` (เพิ่มโดเมนของตัวเองได้ คั่นด้วยจุลภาค) |
+| `GUEST_SECRET` | Fly secret | A long random value. If not set, guest tokens stop working after a restart |
+| `ALLOWED_ORIGINS` | `fly.toml` | The site's address, e.g. `https://checkmate-live.fly.dev` (you can add your own domains, comma-separated) |
 | `STATIC_DIR` | `fly.toml` | `/app/web` |
-| `CLIENT_IP_HEADER` | `fly.toml` | `Fly-Client-IP` ถ้าไม่ตั้ง ผู้ใช้ทุกคนถูกจำกัดความถี่ร่วมกัน (ดูหัวข้อ Security) |
-| `ADMIN_EMAILS` | Fly secret | อีเมลของผู้ดูแล (หน้าจัดการข้อมูลและหน้าจัดการรูปแบบหมาก) คั่นด้วย comma (ดูหัวข้อ "หน้าจัดการข้อมูล") ตั้งเป็น secret เพราะเป็นข้อมูลส่วนตัวและ repo เปิดให้คนอื่นอ่านได้ |
-| `GUEST_ENABLED` | ไม่บังคับ | `false` เพื่อบังคับ login ก่อนเล่น |
-| `ABANDON_GRACE` | ไม่บังคับ | ค่าเริ่มต้น `60s` |
-| `FINISHED_TTL` | ไม่บังคับ | เวลาที่ห้องยังเปิดอยู่หลังเกมจบก่อนปิดเอง ค่าเริ่มต้น `1m` |
-| `START_DELAY` | ไม่บังคับ | เวลาโยนเหรียญก่อนนาฬิกาเริ่ม ค่าเริ่มต้น `5s` |
+| `CLIENT_IP_HEADER` | `fly.toml` | `Fly-Client-IP`. If not set, all users share the same rate limit (see the Security section) |
+| `ADMIN_EMAILS` | Fly secret | Admin emails (admin page and piece style admin page), comma-separated (see "Admin page"). Set as a secret because it is personal data and the repo is publicly readable |
+| `GUEST_ENABLED` | Optional | `false` to require login before playing |
+| `ABANDON_GRACE` | Optional | Default `60s` |
+| `FINISHED_TTL` | Optional | How long a room stays open after the game ends before closing on its own. Default `1m` |
+| `START_DELAY` | Optional | Coin toss time before the clock starts. Default `5s` |
 
-### ดูแลระบบ
-- ดู log: `fly logs` · สถานะ: `fly status`
-- **ย้อนเวอร์ชัน:** `fly releases` ดูรายการ แล้ว `fly deploy --ha=false --image <image ของ release ที่ต้องการ>`
-- **ค่าใช้จ่าย:** เครื่อง `shared-cpu-1x` 256MB เปิดตลอด ตรวจยอดได้ที่หน้า Billing ของ Fly.io
-- `docker-compose.yml` เป็นของแผน VPS เดิม ไม่ได้ใช้กับ Fly.io
+### Operations
+- View logs: `fly logs` · status: `fly status`
+- **Rollback:** list with `fly releases`, then `fly deploy --ha=false --image <image of the desired release>`
+- **Cost:** a `shared-cpu-1x` 256MB machine running all the time. Check spending on Fly.io's Billing page
+- `docker-compose.yml` belongs to the old VPS plan and is not used with Fly.io
 
 ---
 
-## 7. ลำดับการพัฒนา (แนะนำ)
+## 7. Development order (recommended)
 
-1. Go server: Hub/Room + WebSocket + ตรวจตาเดิน (ยังไม่ต้องมี auth)
-2. หน้า React: สร้างหรือเข้าห้อง + กระดาน + ส่งตาเดิน
-3. ปุ่มยอมแพ้ + จบเกม + reconnect
-4. Supabase Auth + ตรวจ JWT ใน Go
-5. บันทึกเกมลง DB + RLS
-6. นาฬิกา + แชท + คนดู
+1. Go server: Hub/Room + WebSocket + move validation (no auth yet)
+2. React page: create or join a room + board + send moves
+3. Resign button + game end + reconnect
+4. Supabase Auth + JWT verification in Go
+5. Save games to the DB + RLS
+6. Clock + chat + spectators
 7. Security hardening (rate limit, origin, limits)
-8. CI/CD + deploy ขึ้น Fly.io
+8. CI/CD + deploy to Fly.io
